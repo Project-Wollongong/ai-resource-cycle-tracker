@@ -17,7 +17,10 @@ from .attention_state import update_attention_state_from_fusion
 from .p6_narrative import build_fusion_narrative
 from .trade_decision import write_trade_decision_from_state
 
-P5_LOGIC_VERSION = "cycle_score_adapter_v1"
+# v2: magnitude is on the engines' shared 0.25-1.0 tier scale. v1 wrote the
+# resource score's distance from 50 on a 0-100 scale, so a resource score of
+# 60 read as magnitude 20 against the 0.75 threshold P06 uses for "strong".
+P5_LOGIC_VERSION = "cycle_score_adapter_v2"
 P6_RULE_VERSION = "fusion_adapter_v1"
 
 TECHNICAL_SIGNAL_TYPES = {"REL_VOL_SPIKE", "BREAKOUT_60D", "BREAKOUT_252D"}
@@ -45,7 +48,7 @@ def write_p5_p6_compat_records(
                 signal_date=snapshot.date,
                 engine="fundamental",
                 direction=_direction_from_score(snapshot.resource_score),
-                magnitude=_magnitude_from_score(snapshot.resource_score),
+                magnitude=_MAGNITUDE[_magnitude_label_from_score(snapshot.resource_score)],
                 confidence=_confidence_for_source(resource.get("source")),
                 persistence="medium",
                 source_event_id=_source_event_from_resource(resource, snapshot.date),
@@ -54,7 +57,11 @@ def write_p5_p6_compat_records(
                 feature_ids=[],
                 key_drivers=_resource_drivers(resource),
                 key_risks=[],
-                metadata={"score": snapshot.resource_score, "component": resource},
+                metadata={
+                    "score": snapshot.resource_score,
+                    "component": resource,
+                    "magnitude_label": _magnitude_label_from_score(snapshot.resource_score),
+                },
             ).id
         )
 
@@ -238,8 +245,27 @@ def _direction_from_score(score: float) -> str:
     return "neutral"
 
 
-def _magnitude_from_score(score: float) -> float:
-    return round(abs(score - 50.0) * 2, 1)
+# The same word-to-number table the Technical and Catalyst agents write with.
+# P06 compares magnitudes across engines (strength thresholds, driver ranking),
+# so every engine has to speak on this one scale.
+_MAGNITUDE = {"minor": 0.25, "moderate": 0.5, "strong": 0.75, "exceptional": 1.0}
+
+
+def _magnitude_label_from_score(score: float) -> str:
+    """Distance of the resource score from neutral (50), in tiers.
+
+    A direction is only set beyond 10 points either side, so the first tier
+    starts where a reading starts to count: 60-70 (or 30-40) is minor, then
+    one tier per further 10 points, and 90+ (or 10-) is exceptional.
+    """
+    distance = abs(score - 50.0)
+    if distance >= 40:
+        return "exceptional"
+    if distance >= 30:
+        return "strong"
+    if distance >= 20:
+        return "moderate"
+    return "minor"
 
 
 def _confidence_for_source(source: Any) -> float:

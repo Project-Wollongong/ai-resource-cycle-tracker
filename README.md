@@ -422,6 +422,29 @@ P03 默认只读 Summary / Highlights，字段齐了就不往正文走。而 DFS
 
 注意力状态与交易决策没有变化——十只股票的证据仍不支持任何强势判断，整个名单处在下跌趋势中。这是结论，不是故障。
 
+### 修正：Fundamental 投影的 magnitude 量纲
+
+上表有一个前提错了。Technical 与 Catalyst Agent 把 magnitude 写成四档（minor 0.25 / moderate 0.5 / strong 0.75 / exceptional 1.0），P06 的强度门槛（`top >= 0.75`、`>= 0.5`）也是按这个尺度写的。但 Fundamental 投影（`cycle_score_adapter_v1`）写的是 resource 分离 50 的距离乘 2，是 0–100 的量纲：resource 60 记成 20，65 记成 30。于是**只要 Fundamental 投出一个正向读数，「最强读数」这一条就必然满足**，三个只是 minor 的独立来源会被判成 `exceptional`；主驱动按 magnitude 排序，投影也永远排第一。
+
+`cycle_score_adapter_v2` 把它映射到同一套档位，按 resource 分离中性的距离：
+
+| resource 分 | 档位 | magnitude |
+|---|---|---|
+| 60–70 / 30–40 | minor | 0.25 |
+| 70–80 / 20–30 | moderate | 0.5 |
+| 80–90 / 10–20 | strong | 0.75 |
+| ≥ 90 / ≤ 10 | exceptional | 1.0 |
+
+档位词同时写进 `metadata.magnitude_label`，和另两个引擎一致。`tests/test_p5_magnitude_scale.py` 把两条真实 Agent 形状的 minor 读数加一条 resource 65 的投影送进融合，断言结果是 `moderate` 而不是 `exceptional`，并断言投影不再压过 Agent 的发现当主驱动。
+
+上面那张表是在旧量纲下跑出来的。十只股票的修复前后对比，在有本地数据库的机器上跑：
+
+```bash
+python scripts/compare_magnitude_scale.py
+```
+
+脚本只读：用库里已存的 P5 读数把强度和主驱动各算一遍（旧量纲 / 新档位），然后回滚，输出可以直接贴在这里的表。
+
 ## P07 的人工确认
 
 P07 按设计**从不自动晋升到 L4（Decision Ready）或 L5**——那一步留给人。引擎只给推荐。

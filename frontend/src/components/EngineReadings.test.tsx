@@ -111,7 +111,7 @@ describe("EngineReadings", () => {
     // overstate what the system is doing.
     const payload = data();
     payload.engines = [
-      { engine: "fundamental", logic_version: "cycle_score_adapter_v1", narrative: null,
+      { engine: "fundamental", logic_version: "cycle_score_adapter_v2", narrative: null,
         readings: [reading({ lens: null, summary: null, risks: [] })] },
     ];
 
