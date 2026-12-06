@@ -494,7 +494,7 @@ def test_score_and_signal_stock_writes_p5_p6_compat_records_idempotently(db_sess
     by_version = {row.engine: row.logic_version for row in analytical}
     assert by_version["technical"] == "technical_seven_lens_v1"
     assert by_version["catalyst"] == "catalyst_seven_lens_v1"
-    assert by_version["fundamental"] == "cycle_score_adapter_v1"
+    assert by_version["fundamental"] == "cycle_score_adapter_v2"
 
     # The one drilling result reaches the fundamental engine as an announcement
     # and the catalyst engine as a P03 event. That is one source, so both must
