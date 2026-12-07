@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from app.models import AnalyticalSignal, Stock
-from app.services.p5_p6_adapter import _opportunity_strength
+from app.services.p5_p6_adapter import _opportunity_strength, _signal_structure
 
 AS_OF = date(2026, 11, 27)
 
@@ -33,6 +33,24 @@ def signals(db_session, stock, *specs):
     db_session.add_all(rows)
     db_session.commit()
     return [row.id for row in rows]
+
+
+@pytest.mark.parametrize(("specs", "expected"), [
+    ([("technical", "positive", "price"), ("catalyst", "negative", "news")], "divergence"),
+    ([("technical", "positive", "price"), ("technical", "negative", "price")], "divergence"),
+    ([("fundamental", "positive", "news"), ("catalyst", "positive", "news")], "shared_source"),
+    ([("fundamental", "positive", None), ("catalyst", "positive", "news")], "unconfirmed_multi_engine"),
+    ([("technical", "positive", "price"), ("catalyst", "positive", "news")], "confirmation"),
+    ([("technical", "negative", "price"), ("catalyst", "negative", "news")], "confirmation"),
+    ([("technical", "neutral", "price"), ("catalyst", "positive", "news")], "single_signal"),
+    ([], "no_signal"),
+])
+def test_signal_structure_requires_direction_and_distinct_sources(specs, expected):
+    rows = [
+        AnalyticalSignal(engine=engine, direction=direction, dependency_group=group)
+        for engine, direction, group in specs
+    ]
+    assert _signal_structure(rows) == expected
 
 
 def test_no_positive_reading_is_no_opportunity(db_session, stock):

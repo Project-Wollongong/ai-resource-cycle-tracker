@@ -19,7 +19,26 @@ from app.services.pipeline import run_daily_pipeline  # noqa: E402
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trigger", default="cli")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--p56-local", action="store_true",
+                        help="analyse active stocks from stored data without fetching or notifications")
+    modes.add_argument("--p56-shadow", action="store_true",
+                       help="compare stored official P06 with the independent fundamental pilot")
     args = parser.parse_args()
+
+    if args.p56_local or args.p56_shadow:
+        from app.database import SessionLocal
+
+        if args.p56_shadow:
+            from app.services.p56_shadow import run_shadow as run
+        else:
+            from app.services.p56_local_run import run_active_watchlist as run
+        with SessionLocal() as session:
+            stats = run(session)
+        print(json.dumps(stats, indent=2, ensure_ascii=False))
+        if stats.get("failed"):
+            raise SystemExit(1)
+        return
 
     init_db()
     stats = run_daily_pipeline(trigger=args.trigger)

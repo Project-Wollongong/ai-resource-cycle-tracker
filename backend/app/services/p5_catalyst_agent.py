@@ -68,10 +68,18 @@ def load_events(session: Session, stock_id: int) -> list[ProjectEvent]:
     return events
 
 
-def analyse(session: Session, stock_id: int, as_of: date) -> list[AnalyticalSignal]:
+def analyse(
+    session: Session, stock_id: int, as_of: date, *,
+    lens_readings: list[LensReading] | None = None,
+) -> list[AnalyticalSignal]:
     """Run the seven lenses, persist the signals, and refresh the forward map."""
-    events = load_events(session, stock_id)
+    events = [
+        event for event in load_events(session, stock_id)
+        if event.reported_on is not None and event.reported_on <= as_of
+    ]
     readings = read_all(events, as_of)
+    if lens_readings is not None:
+        lens_readings.extend(readings)
     narrative = build_narrative(readings, as_of)
 
     written = [
@@ -145,7 +153,11 @@ def _upsert(
     row.confidence = _CONFIDENCE[reading.confidence]
     row.persistence = reading.persistence
     row.dependency_group = _dependency_group(reading, as_of)
-    row.evidence_ids_json = json.dumps([])
+    event_ids = reading.evidence.get("source_event_ids", [])
+    row.evidence_ids_json = json.dumps(sorted({
+        document_id for (document_id,) in session.query(P3Event.evidence_document_id)
+        .filter(P3Event.id.in_(event_ids)).distinct()
+    }))
     row.feature_ids_json = json.dumps([])
     row.key_drivers_json = json.dumps(list(reading.drivers), ensure_ascii=False)
     row.key_risks_json = json.dumps(list(reading.risks), ensure_ascii=False)

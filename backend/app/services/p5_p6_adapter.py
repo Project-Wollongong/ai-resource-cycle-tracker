@@ -18,7 +18,7 @@ from .p6_narrative import build_fusion_narrative
 from .trade_decision import write_trade_decision_from_state
 
 P5_LOGIC_VERSION = "cycle_score_adapter_v1"
-P6_RULE_VERSION = "fusion_adapter_v1"
+P6_RULE_VERSION = "fusion_rules_v2"
 
 TECHNICAL_SIGNAL_TYPES = {"REL_VOL_SPIKE", "BREAKOUT_60D", "BREAKOUT_252D"}
 
@@ -29,6 +29,9 @@ def write_p5_p6_compat_records(
     snapshot: ScoreSnapshot,
     signals: list[Signal],
     engine_signal_ids: list[int] | None = None,
+    *,
+    lens_rosters: dict[str, list[dict]] | None = None,
+    fundamental_preview: dict | None = None,
 ) -> FusionRecord:
     """`engine_signal_ids` are rows a real P05 engine wrote for itself. The
     technical readings arrive that way now; this function no longer reshapes
@@ -75,11 +78,12 @@ def write_p5_p6_compat_records(
         session.query(AnalyticalSignal).filter(AnalyticalSignal.id.in_(analytical_ids)).all()
         if analytical_ids else []
     )
+    structure = _signal_structure(signal_rows)
     narrative = build_fusion_narrative(
         fusion_date=snapshot.date,
         opportunity_strength=opportunity_strength,
         confidence=_fusion_confidence(session, analytical_ids),
-        signal_structure=_signal_structure(session, analytical_ids),
+        signal_structure=structure,
         evidence_independence=_evidence_independence(session, analytical_ids),
         conflicts=conflicts,
         blocking_conditions=blocking_conditions,
@@ -93,7 +97,7 @@ def write_p5_p6_compat_records(
         fusion_date=snapshot.date,
         opportunity_strength=opportunity_strength,
         confidence=_fusion_confidence(session, analytical_ids),
-        signal_structure=_signal_structure(session, analytical_ids),
+        signal_structure=structure,
         evidence_independence=_evidence_independence(session, analytical_ids),
         dominant_drivers=_dominant_drivers(session, analytical_ids),
         conflicts=conflicts,
@@ -113,6 +117,8 @@ def write_p5_p6_compat_records(
             # kept side by side so the change in verdict stays auditable
             "strength_basis": strength_basis,
             "cycle_score_strength": _strength_from_score(snapshot.cycle_score),
+            "lens_rosters": lens_rosters or {},
+            "fundamental_preview": fundamental_preview,
         },
     )
     attention = update_attention_state_from_fusion(session, stock, fusion)
@@ -479,6 +485,10 @@ def _opportunity_strength(session: Session, analytical_ids: list[int]) -> tuple[
         .all()
         if analytical_ids else []
     )
+    return _strength_from_readings(rows)
+
+
+def _strength_from_readings(rows: list[AnalyticalSignal]) -> tuple[str, dict]:
     positive = [row for row in rows if row.direction == "positive"]
     negative = [row for row in rows if row.direction == "negative"]
     up_sources = {row.dependency_group for row in positive if row.dependency_group}
@@ -547,6 +557,10 @@ def _fusion_confidence(session: Session, analytical_ids: list[int]) -> str:
         session.query(AnalyticalSignal).filter(AnalyticalSignal.id.in_(analytical_ids)).all()
         if analytical_ids else []
     )
+    return _confidence_from_readings(rows)
+
+
+def _confidence_from_readings(rows: list[AnalyticalSignal]) -> str:
     directional = [row for row in rows if row.direction != "neutral"]
     sources = {row.dependency_group for row in directional if row.dependency_group}
     if not sources:
@@ -563,23 +577,35 @@ def _fusion_confidence(session: Session, analytical_ids: list[int]) -> str:
     return "low"
 
 
-def _signal_structure(session: Session, analytical_ids: list[int]) -> str:
-    engines = _engines(session, analytical_ids)
-    if "technical" in engines and len(engines) == 1:
-        return "technical_led_early_formation"
-    if {"fundamental", "catalyst"}.issubset(engines) and "technical" not in engines:
-        return "fundamental_led_early_formation"
+def _signal_structure(rows: list[AnalyticalSignal]) -> str:
+    directional = [row for row in rows if row.direction in {"positive", "negative"}]
+    if len({row.direction for row in directional}) > 1:
+        return "divergence"
+    engines = {row.engine for row in directional}
     if len(engines) >= 2:
-        return "confirmation"
+        sourced = [(row.engine, row.dependency_group) for row in directional if row.dependency_group]
+        if any(a != b and source_a != source_b
+               for a, source_a in sourced for b, source_b in sourced):
+            return "confirmation"
+        if len(sourced) == len(directional) and len({source for _, source in sourced}) == 1:
+            return "shared_source"
+        return "unconfirmed_multi_engine"
+    if engines == {"technical"}:
+        return "technical_led_early_formation"
     if engines:
         return "single_signal"
     return "no_signal"
 
 
 def _evidence_independence(session: Session, analytical_ids: list[int]) -> str:
+    rows = session.query(AnalyticalSignal).filter(AnalyticalSignal.id.in_(analytical_ids)).all()
+    return _independence_from_readings(rows)
+
+
+def _independence_from_readings(rows: list[AnalyticalSignal]) -> str:
     groups = {
         row.dependency_group
-        for row in session.query(AnalyticalSignal).filter(AnalyticalSignal.id.in_(analytical_ids)).all()
+        for row in rows
         if row.dependency_group
     }
     if len(groups) >= 3:

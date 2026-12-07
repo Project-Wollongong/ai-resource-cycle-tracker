@@ -311,9 +311,11 @@ def stock_engine_readings(code: str, db: Session = Depends(get_db)):
     if fusion is None:
         return {"as_of": None, "fusion": None, "engines": []}
 
+    signal_ids = _loads(fusion.analytical_signal_ids_json, [])
     rows = (
         db.query(AnalyticalSignal)
         .filter_by(stock_id=stock.id, signal_date=fusion.fusion_date)
+        .filter(AnalyticalSignal.id.in_(signal_ids))
         .order_by(AnalyticalSignal.engine, AnalyticalSignal.id)
         .all()
     )
@@ -342,14 +344,16 @@ def stock_engine_readings(code: str, db: Session = Depends(get_db)):
         })
 
     metadata = _loads(fusion.metadata_json, {})
-    for engine, roster in _lens_rosters(db, stock.id, fusion.fusion_date).items():
+    for engine, roster in metadata.get("lens_rosters", {}).items():
         engines.setdefault(engine, {"engine": engine, "logic_version": None,
                                     "narrative": None, "readings": []})
         engines[engine]["roster"] = roster
 
     return {
         "as_of": fusion.fusion_date,
+        "fundamental_preview": metadata.get("fundamental_preview"),
         "fusion": {
+            "rule_version": fusion.rule_version,
             "opportunity_strength": fusion.opportunity_strength,
             "confidence": fusion.confidence,
             "signal_structure": fusion.signal_structure,
@@ -404,38 +408,3 @@ def stock_catalyst_map(code: str, limit: int = 10, db: Session = Depends(get_db)
         }
 
     return {"current": out(rows[0]), "history": [out(row) for row in rows[1:]]}
-
-
-def _lens_rosters(db: Session, stock_id: int, as_of) -> dict[str, list[dict]]:
-    """Every lens an engine owns, including the ones with nothing to say.
-
-    Only readings with something material become signals, so a panel built
-    from signals alone cannot tell a lens that looked and found nothing from
-    one that had too little history to look at all. The lenses are pure
-    functions, so the roster is recomputed here rather than stored: it needs
-    no schema and cannot go stale against the data it reads.
-    """
-    from ...analysis.catalyst_lenses import read_all as read_catalyst
-    from ...analysis.technical_lenses import read_all as read_technical
-    from ...models import Stock as StockModel
-    from ...services.p5_catalyst_agent import load_events
-    from ...services.scoring_service import load_bars
-
-    stock = db.get(StockModel, stock_id)
-    out: dict[str, list[dict]] = {}
-
-    def entry(reading) -> dict:
-        return {
-            "lens": reading.lens,
-            "status": reading.status,
-            "direction": reading.direction,
-            "magnitude": reading.magnitude,
-            "summary": reading.summary,
-        }
-
-    bars = load_bars(db, stock)
-    if bars:
-        out["technical"] = [entry(r) for r in read_technical(bars)]
-    events = load_events(db, stock_id)
-    out["catalyst"] = [entry(r) for r in read_catalyst(events, as_of)]
-    return out

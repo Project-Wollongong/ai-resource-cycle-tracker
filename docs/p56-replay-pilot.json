@@ -1,0 +1,44 @@
+{
+  "documents": [
+    {
+      "sha256": "35f46cd61479dab17c4830eb13a48eb9335fe7f0b4951b7c6fd312dbd3ed3c19",
+      "published": "2025-07-31",
+      "source_url": "https://announcements.asx.com.au/asxpdf/20250731/pdf/06mcrlzxpph9zk.pdf"
+    },
+    {
+      "sha256": "39b1dd85b312a5c9efa8bc61b0a578daf5041905f8a9f2381d6dfc2867f240be",
+      "published": "2025-10-31",
+      "source_url": "https://api.investi.com.au/api/announcements/has/17f50a54-d52.pdf"
+    },
+    {
+      "sha256": "66cc185ffc2267038bc443300c8a94cfea20c853d52aa0c6bb80ea01e5f3d81f",
+      "published": "2026-01-30",
+      "source_url": "https://company-announcements.afr.com/asx/has/59110c2c-fd5c-11f0-8bce-06179396ba2b.pdf"
+    },
+    {
+      "sha256": "68618d2c92780efb160527c7dfe25ad43e959a7fafd4a1b37ff6566837b24bfd",
+      "published": "2026-04-30",
+      "source_url": "https://company-announcements.afr.com/asx/has/7a0bbb58-4469-11f1-a516-66b9b66caad8.pdf"
+    },
+    {
+      "sha256": "216ac3c80c71b1da83ef5c00b0841a857738550383001ee7951864bd0643bf9a",
+      "published": "2025-03-26",
+      "source_url": "https://announcements.asx.com.au/asxpdf/20250429/pdf/06j49j5508q5sp.pdf#page=9"
+    },
+    {
+      "sha256": "55736b87368c02e581297be79f8acebe792b97b208ce60e7108f9a81b7ed93ac",
+      "published": "2025-05-29",
+      "source_url": "https://announcements.asx.com.au/asxpdf/20260330/pdf/06xy3g8v1fzbl4.pdf#page=113"
+    },
+    {
+      "sha256": "d4b699654cfda4b919a65920d84b87d2c0d92a6632745b2e4521ba4241d7ac01",
+      "published": "2025-09-17",
+      "source_url": "https://announcements.asx.com.au/asxpdf/20250917/pdf/06p9ktbkg124vx.pdf"
+    }
+  ],
+  "checkpoints": {
+    "BRE": ["2025-03-25", "2025-03-26", "2025-05-29", "2025-09-17", "2026-10-20"],
+    "HAS": ["2025-07-30", "2025-07-31", "2025-10-30", "2025-10-31", "2026-01-30",
+            "2026-04-30", "2026-07-24", "2026-10-29", "2026-10-30"]
+  }
+}

@@ -53,6 +53,42 @@ function data(overrides: Partial<Readings> = {}): Readings {
 }
 
 describe("EngineReadings", () => {
+  it("keeps the independent fundamental preview separate from the formal verdict", () => {
+    const payload = data({
+      fundamental_preview: {
+        logic_version: "fundamental_evidence_v1", as_of: "2026-11-26",
+        readings: [{
+          lens: "cash_runway", status: "reported", direction: "negative",
+          summary: "现金跑道 1.4 个季度", evidence_ids: [42],
+        }],
+      },
+    });
+    render(<EngineReadings data={payload} />);
+    expect(screen.getByText("试运行 · 不参与正式融合")).toBeInTheDocument();
+    expect(screen.getByRole("link", {name:"原始公告 #42"})).toHaveAttribute(
+      "href", "/api/announcements/evidence/42/original",
+    );
+  });
+  it("does not describe a legacy confirmation as independent agreement", () => {
+    const payload = data();
+    payload.fusion!.rule_version = "fusion_adapter_v1";
+    render(<EngineReadings data={payload} />);
+    expect(screen.getByText("旧规则：confirmation")).toBeInTheDocument();
+    expect(screen.queryByText("独立来源同向确认")).not.toBeInTheDocument();
+  });
+
+  it("labels new divergence and shared evidence distinctly", () => {
+    const payload = data();
+    payload.fusion!.rule_version = "fusion_rules_v2";
+    payload.fusion!.signal_structure = "divergence";
+    const { rerender } = render(<EngineReadings data={payload} />);
+    expect(screen.getByText("方向分歧")).toBeInTheDocument();
+    rerender(<EngineReadings data={{
+      ...payload, fusion: { ...payload.fusion!, signal_structure: "shared_source" },
+    }} />);
+    expect(screen.getByText("同源读数，不算独立确认")).toBeInTheDocument();
+  });
+
   it("shows the verdict with the sources behind it", () => {
     const { container } = render(<EngineReadings data={data()} />);
 
@@ -117,7 +153,7 @@ describe("EngineReadings", () => {
 
     const { container } = render(<EngineReadings data={payload} />);
 
-    expect(container.textContent).toContain("投影（尚未实现为独立 Agent）");
+    expect(container.textContent).toContain("旧评分投影（仍参与正式融合）");
   });
 
   it("compares against what the retired lookup would have said", () => {

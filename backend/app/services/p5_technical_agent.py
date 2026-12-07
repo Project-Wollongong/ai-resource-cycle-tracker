@@ -38,12 +38,17 @@ _MAGNITUDE = {"minor": 0.25, "moderate": 0.5, "strong": 0.75, "exceptional": 1.0
 _CONFIDENCE = {"low": 0.4, "medium": 0.65, "high": 0.85}
 
 
-def analyse(session: Session, stock_id: int, bars: Sequence[DailyBar]) -> list[AnalyticalSignal]:
+def analyse(
+    session: Session, stock_id: int, bars: Sequence[DailyBar], *,
+    lens_readings: list[LensReading] | None = None,
+) -> list[AnalyticalSignal]:
     """Run the seven lenses for the latest bar and persist what they found."""
     if not bars:
         return []
     as_of = bars[-1].date
     readings = read_all(bars)
+    if lens_readings is not None:
+        lens_readings.extend(readings)
     narrative = build_narrative(readings, as_of)
 
     written: list[AnalyticalSignal] = []

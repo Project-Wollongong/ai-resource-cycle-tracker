@@ -29,6 +29,22 @@ const STRENGTH_LABELS: Record<string, string> = {
   exceptional: "极强",
 };
 
+const STRUCTURE_LABELS: Record<string, string> = {
+  confirmation: "独立来源同向确认",
+  divergence: "方向分歧",
+  shared_source: "同源读数，不算独立确认",
+  unconfirmed_multi_engine: "多引擎读数，未确认来源独立",
+  technical_led_early_formation: "仅技术面有方向",
+  fundamental_led_early_formation: "基本面与催化先行",
+  single_signal: "仅单一引擎有方向",
+  no_signal: "无方向性信号",
+};
+
+const FUNDAMENTAL_LABELS: Record<string, string> = {
+  cash_runway: "现金跑道", funding_change: "可用资金变化",
+  financing: "配售与融资状态", resource_change: "资源量变化",
+};
+
 const DIRECTION: Record<string, { label: string; token: string }> = {
   positive: { label: "正向", token: "var(--up)" },
   negative: { label: "负向", token: "var(--down)" },
@@ -108,13 +124,19 @@ export default function EngineReadings({ data }: { data: Readings }) {
         </Space>
         <Space direction="vertical" size={2}>
           <span className="micro">信号结构</span>
-          <span>{fusion.signal_structure}</span>
+          <span>{fusion.rule_version === "fusion_adapter_v1"
+            ? `旧规则：${fusion.signal_structure ?? "未分类"}`
+            : STRUCTURE_LABELS[fusion.signal_structure ?? ""] ?? fusion.signal_structure ?? "未分类"}</span>
         </Space>
         <Space direction="vertical" size={2}>
           <span className="micro">截至</span>
           <span className="num">{data.as_of}</span>
         </Space>
       </Space>
+
+      {fusion.rule_version === "fusion_adapter_v1" && (
+        <div className="micro">旧版记录仅展示当时保存的信号，不重算七视角；旧版 confirmation 不代表同向确认。</div>
+      )}
 
       {fusion.strength_basis && (
         <div className="micro">
@@ -176,7 +198,7 @@ export default function EngineReadings({ data }: { data: Readings }) {
           <Space size={10} align="baseline" wrap>
             <Typography.Text strong>{ENGINE_LABELS[engine.engine] || engine.engine}</Typography.Text>
             {isProjection(engine) ? (
-              <Tag color="default">投影（尚未实现为独立 Agent）</Tag>
+              <Tag color="default">旧评分投影（仍参与正式融合）</Tag>
             ) : (
               <span className="micro num">{engine.logic_version}</span>
             )}
@@ -205,6 +227,22 @@ export default function EngineReadings({ data }: { data: Readings }) {
           )}
         </div>
       ))}
+      {data.fundamental_preview && (
+        <div style={{ border: "1px solid var(--line)", padding: "12px 14px" }}>
+          <Typography.Text strong>独立基本面分析</Typography.Text>{" "}
+          <Tag>试运行 · 不参与正式融合</Tag>
+          {data.fundamental_preview.readings.map((reading) => (
+            <div key={reading.lens} style={{ paddingTop: 8 }}>
+              <Typography.Text strong>{FUNDAMENTAL_LABELS[reading.lens] ?? reading.lens}：</Typography.Text>
+              {reading.summary}
+              {reading.evidence_ids.map((id) => (
+                <a key={id} href={`/api/announcements/evidence/${id}/original`}
+                  target="_blank" rel="noreferrer" style={{ marginLeft: 8 }}>原始公告 #{id}</a>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </Space>
   );
 }

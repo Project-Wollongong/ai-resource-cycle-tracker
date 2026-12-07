@@ -27,6 +27,7 @@ from ..models import Announcement, CommodityBar, PriceBar, ScoreSnapshot, Signal
 from .signal_service import persist_signals
 from .p5_p6_adapter import write_p5_p6_compat_records
 from .p5_catalyst_agent import analyse as run_catalyst_agent
+from .p5_fundamental_agent import analyse as run_fundamental_agent
 from .p5_technical_agent import analyse as run_technical_agent
 
 ANNOUNCEMENT_LOOKBACK_DAYS = 30
@@ -239,12 +240,27 @@ def score_and_signal_stock(
     # has no sight of this snapshot, of the announcements behind it, or of any
     # other engine, which is the whole reason a later agreement between engines
     # means something.
-    technical_ids = [row.id for row in run_technical_agent(session, stock.id, bars)]
+    technical_readings = []
+    catalyst_readings = []
+    technical_ids = [row.id for row in run_technical_agent(
+        session, stock.id, bars, lens_readings=technical_readings
+    )]
     # The Catalyst Agent reads P03 project events and is given no sight of
     # price, of this snapshot, or of the technical reading above.
-    catalyst_ids = [row.id for row in run_catalyst_agent(session, stock.id, eval_date)]
+    catalyst_ids = [row.id for row in run_catalyst_agent(
+        session, stock.id, eval_date, lens_readings=catalyst_readings
+    )]
+    fundamental_preview = run_fundamental_agent(session, stock.id, eval_date)
     write_p5_p6_compat_records(
-        session, stock, snapshot, day_signals, technical_ids + catalyst_ids
+        session, stock, snapshot, day_signals, technical_ids + catalyst_ids,
+        fundamental_preview=fundamental_preview,
+        lens_rosters={
+            engine: [
+                {key: getattr(reading, key) for key in ("lens", "status", "direction", "magnitude", "summary")}
+                for reading in readings
+            ]
+            for engine, readings in (("technical", technical_readings), ("catalyst", catalyst_readings))
+        },
     )
     return {
         "signals": added,

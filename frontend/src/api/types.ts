@@ -980,7 +980,19 @@ export interface EngineBlock {
 
 export interface EngineReadings {
   as_of: string | null;
+  fundamental_preview?: {
+    logic_version: string;
+    as_of: string;
+    readings: {
+      lens: string;
+      status: string;
+      direction: string;
+      summary: string;
+      evidence_ids: number[];
+    }[];
+  } | null;
   fusion: {
+    rule_version?: string;
     opportunity_strength: string;
     confidence: string | null;
     signal_structure: string | null;

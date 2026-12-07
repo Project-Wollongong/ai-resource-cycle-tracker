@@ -458,7 +458,7 @@ def test_score_and_signal_stock_writes_p5_p6_compat_records_idempotently(db_sess
 
     # the same drilling, as P03 recorded it — the Catalyst Agent reads events,
     # not the announcement score, so without this it has nothing to read
-    from app.models import EvidenceDocument, P3Event, P3ParseRun
+    from app.models import EvidenceDocument, ForwardCatalystMap, P3Event, P3ParseRun
 
     evidence = EvidenceDocument(stock_id=stock.id, source_type="asx_pdf",
                                 source_id="p56-drill", title="High-grade drilling results")
@@ -473,6 +473,13 @@ def test_score_and_signal_stock_writes_p5_p6_compat_records_idempotently(db_sess
         event_type="Drilling Completed", event_title="Drilling Completed",
         primary_family="F01", event_status="completed",
         occurred_on=eval_date, reported_on=datetime.combine(eval_date, datetime.min.time()),
+        revision_tags_json="[]",
+    ))
+    db_session.add(P3Event(
+        evidence_document_id=evidence.id, parse_run_id=run.id, stock_id=stock.id,
+        event_type="First Production", event_title="First Production",
+        primary_family="F04", event_status="completed", occurred_on=eval_date,
+        reported_on=datetime.combine(eval_date + timedelta(days=1), datetime.min.time()),
         revision_tags_json="[]",
     ))
     db_session.commit()
@@ -509,7 +516,7 @@ def test_score_and_signal_stock_writes_p5_p6_compat_records_idempotently(db_sess
     assert ("technical", f"price_action:{eval_date.isoformat()}") in groups
 
     fusion = db_session.query(FusionRecord).filter_by(stock_id=stock.id, fusion_date=eval_date).one()
-    assert fusion.rule_version == "fusion_adapter_v1"
+    assert fusion.rule_version == "fusion_rules_v2"
     assert fusion.opportunity_strength in {"moderate", "strong", "exceptional"}
     assert fusion.signal_structure == "confirmation"
     assert json.loads(fusion.analytical_signal_ids_json) == [row.id for row in analytical]
@@ -528,6 +535,23 @@ def test_score_and_signal_stock_writes_p5_p6_compat_records_idempotently(db_sess
     assert decision.action == "none"
     assert decision.attention_state_id == attention.id
     assert decision.fusion_record_id == fusion.id
+
+    from app.api.routes.stocks import stock_engine_readings
+
+    before = stock_engine_readings(stock.code, db_session)
+    assert before["as_of"] == eval_date
+    assert db_session.query(ForwardCatalystMap).filter_by(stock_id=stock.id).one().current_stage != "production"
+    assert {item["engine"]: len(item["roster"]) for item in before["engines"] if "roster" in item} == {
+        "technical": 7, "catalyst": 7,
+    }
+    db_session.add_all([
+        PriceBar(stock_id=stock.id, date=eval_date + timedelta(days=1),
+                 open=2, high=2, low=2, close=2, volume=100),
+        AnalyticalSignal(stock_id=stock.id, signal_date=eval_date, engine="sentiment",
+                         direction="negative"),
+    ])
+    db_session.commit()
+    assert stock_engine_readings(stock.code, db_session) == before
 
 
 # ---------- commodity ----------
