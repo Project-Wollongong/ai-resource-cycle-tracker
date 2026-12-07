@@ -28,6 +28,7 @@ from ..analysis.technical_lenses import (
     read_all,
 )
 from ..models import AnalyticalSignal
+from .p5_signal_contract import stamp
 
 LOGIC_VERSION = "technical_seven_lens_v1"
 ENGINE = "technical"
@@ -142,6 +143,13 @@ def _upsert(
         },
         ensure_ascii=False,
         default=str,
+    )
+    stamp(
+        row,
+        signal_type=f"technical.{reading.lens}",
+        agent_version=LOGIC_VERSION,
+        magnitude_label=reading.magnitude,
+        confidence_label=reading.confidence,
     )
     session.flush()
     return row

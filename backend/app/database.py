@@ -124,6 +124,27 @@ def _apply_lightweight_migrations() -> None:
         }
         if signal_columns and "narrative" not in signal_columns:
             conn.exec_driver_sql("ALTER TABLE analytical_signals ADD COLUMN narrative TEXT")
+        if signal_columns:
+            # P05 v1.0 output contract (additive, nullable, no backfill)
+            for name, definition in {
+                "signal_type": "VARCHAR(80)",
+                "affected_entity_type": "VARCHAR(20)",
+                "project_id": "INTEGER REFERENCES projects(id)",
+                "asset_unit_id": "INTEGER REFERENCES asset_units(id)",
+                "fact_ids_json": "TEXT NOT NULL DEFAULT '[]'",
+                "magnitude_label": "VARCHAR(20)",
+                "confidence_label": "VARCHAR(20)",
+                "agent_version": "VARCHAR(80)",
+                "instructions_version": "VARCHAR(80)",
+                "skills_version": "VARCHAR(80)",
+                "output_contract_version": "VARCHAR(40)",
+            }.items():
+                if name not in signal_columns:
+                    conn.exec_driver_sql(f"ALTER TABLE analytical_signals ADD COLUMN {name} {definition}")
+            for name in ("signal_type", "project_id", "asset_unit_id"):
+                conn.exec_driver_sql(
+                    f"CREATE INDEX IF NOT EXISTS ix_analytical_signals_{name} ON analytical_signals({name})"
+                )
         fusion_columns = {
             row[1] for row in conn.exec_driver_sql("PRAGMA table_info(fusion_records)")
         }
