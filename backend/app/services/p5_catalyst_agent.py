@@ -145,7 +145,12 @@ def _upsert(
     row.confidence = _CONFIDENCE[reading.confidence]
     row.persistence = reading.persistence
     row.dependency_group = _dependency_group(reading, as_of)
-    row.evidence_ids_json = json.dumps([])
+    event_ids = reading.evidence.get("source_event_ids", [])
+    row.evidence_ids_json = json.dumps(sorted({
+        document_id for (document_id,) in session.query(P3Event.evidence_document_id)
+        .filter(P3Event.id.in_(event_ids), P3Event.stock_id == stock_id).distinct()
+        if document_id is not None
+    }))
     row.feature_ids_json = json.dumps([])
     row.key_drivers_json = json.dumps(list(reading.drivers), ensure_ascii=False)
     row.key_risks_json = json.dumps(list(reading.risks), ensure_ascii=False)
