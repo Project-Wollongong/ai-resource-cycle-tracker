@@ -96,6 +96,10 @@ def trigger_families(events: Sequence[ProjectEvent]) -> list[str]:
     return sorted({P3_FAMILY_TO_EVENT_FAMILY.get(e.family, "other") for e in events})
 
 
+def _event_ids(events: Sequence[ProjectEvent]) -> list[int]:
+    return sorted({event.event_id for event in events if event.event_id is not None})
+
+
 _DERISKING_POSITIVE = {"Environmental Approval Status", "Groundwater Licence Status",
                        "Land Access / Native Title", "Joint Venture", "Offtake Agreement",
                        "Strategic Investment", "Transaction Completion"}
@@ -135,6 +139,7 @@ def lifecycle(events: Sequence[ProjectEvent], as_of: date) -> LensReading:
     advancing = [e for e in _recent(events, as_of) if _stage_of(e) == stage]
     evidence = {"stage": stage, "previous_stage": previous,
                 "stage_index": STAGE_ORDER.index(stage),
+                "source_event_ids": _event_ids(advancing + [e for e in older if _stage_of(e) == previous]),
                 "trigger_families": trigger_families(advancing)}
 
     if previous and STAGE_ORDER.index(stage) > STAGE_ORDER.index(previous):
@@ -155,6 +160,7 @@ def milestone(events: Sequence[ProjectEvent], as_of: date) -> LensReading:
     withdrawn = [e for e in recent if "Withdrawal" in e.revision_tags]
     evidence = {"completed": [e.event_type for e in done],
                 "withdrawn": [e.event_type for e in withdrawn],
+                "source_event_ids": _event_ids(withdrawn or done),
                 "trigger_families": trigger_families(done + withdrawn),
                 "window_days": _RECENT_DAYS}
 
@@ -187,6 +193,7 @@ def derisking(events: Sequence[ProjectEvent], as_of: date) -> LensReading:
     evidence = {"approvals": [e.event_type for e in approvals],
                 "funding_received": [e.event_type for e in funds_in],
                 "funding_proposed_only": [e.event_type for e in proposed_only],
+                "source_event_ids": _event_ids((approvals + funds_in) or proposed_only),
                 "trigger_families": trigger_families(approvals + funds_in + proposed_only)}
 
     if approvals or funds_in:
@@ -225,7 +232,8 @@ def bottleneck(events: Sequence[ProjectEvent], as_of: date) -> LensReading:
             missing.append("尚未出现最终投资决定（FID）")
     if STAGE_ORDER.index(stage) >= STAGE_ORDER.index("permitting") and _FUNDING_FAMILY not in families:
         missing.append("尚无融资类事件")
-    evidence = {"stage": stage, "unresolved": missing}
+    evidence = {"stage": stage, "unresolved": missing,
+                "source_event_ids": _event_ids([e for e in events if _stage_of(e) == stage])}
 
     if missing:
         return LensReading("bottleneck", REPORTED, "negative",
@@ -245,6 +253,7 @@ def timeline(events: Sequence[ProjectEvent], as_of: date) -> LensReading:
     recent = _recent(events, as_of)
     revised = [e for e in recent if {"Revised", "Amended"} & set(e.revision_tags)]
     evidence = {"revised": [e.event_type for e in revised],
+                "source_event_ids": _event_ids(revised),
                 "trigger_families": trigger_families(revised),
                 "window_days": _RECENT_DAYS}
 
@@ -269,9 +278,13 @@ def forward(events: Sequence[ProjectEvent], as_of: date) -> LensReading:
                            evidence={"stage": None})
     expected = _NEXT_EVENT[stage]
     dated = [e.dated for e in events if e.dated]
-    quiet_days = (as_of - max(dated)).days if dated else None
+    most_recent = max(dated) if dated else None
+    quiet_days = (as_of - most_recent).days if most_recent else None
     evidence = {"stage": stage, "next_expected_event": expected,
                 "days_since_last_event": quiet_days,
+                "source_event_ids": _event_ids([
+                    e for e in events if _stage_of(e) == stage or (most_recent and e.dated == most_recent)
+                ]),
                 # the PRD forbids inventing a probability where evidence is absent
                 "probability": "not_assessed"}
 
@@ -293,7 +306,7 @@ def dependency(events: Sequence[ProjectEvent], as_of: date) -> LensReading:
     open_items = [e for e in events
                   if e.event_status in {"proposed", "planned", "pending", "application", "submitted"}
                   and e.dated and (as_of - e.dated).days > 180]
-    evidence = {"stale_open_items": [
+    evidence = {"source_event_ids": _event_ids(open_items), "stale_open_items": [
         {"event": e.event_type, "status": e.event_status,
          "days_open": (as_of - e.dated).days} for e in open_items]}
 

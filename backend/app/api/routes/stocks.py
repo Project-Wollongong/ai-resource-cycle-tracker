@@ -302,6 +302,7 @@ def stock_engine_readings(code: str, db: Session = Depends(get_db)):
     the reasoning for is not much better than no verdict.
     """
     stock = _get_stock_or_404(db, code)
+    from ...services.p5_fundamental_agent import read_preview
     fusion = (
         db.query(FusionRecord)
         .filter_by(stock_id=stock.id)
@@ -339,6 +340,7 @@ def stock_engine_readings(code: str, db: Session = Depends(get_db)):
             "drivers": _loads(row.key_drivers_json, []),
             "risks": _loads(row.key_risks_json, []),
             "dependency_group": row.dependency_group,
+            "evidence_ids": _loads(row.evidence_ids_json, []) if row.engine == "catalyst" else [],
         })
 
     metadata = _loads(fusion.metadata_json, {})
@@ -349,6 +351,7 @@ def stock_engine_readings(code: str, db: Session = Depends(get_db)):
 
     return {
         "as_of": fusion.fusion_date,
+        "fundamental_preview": read_preview(db, stock.id, fusion.fusion_date),
         "fusion": {
             "opportunity_strength": fusion.opportunity_strength,
             "confidence": fusion.confidence,

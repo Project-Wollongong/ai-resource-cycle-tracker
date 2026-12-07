@@ -949,6 +949,7 @@ export interface TodayBoard {
 
 
 export interface EngineReading {
+  evidence_ids?: number[];
   lens: string | null;
   direction: string;
   magnitude: string | null;
@@ -980,6 +981,10 @@ export interface EngineBlock {
 
 export interface EngineReadings {
   as_of: string | null;
+  fundamental_preview?: {
+    as_of: string;
+    readings: { lens: string; summary: string; evidence_ids: number[] }[];
+  } | null;
   fusion: {
     opportunity_strength: string;
     confidence: string | null;

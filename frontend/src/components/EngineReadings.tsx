@@ -183,7 +183,10 @@ export default function EngineReadings({ data }: { data: Readings }) {
           </Space>
           {engine.roster && <LensMatrix roster={engine.roster} />}
           {engine.readings.map((reading, index) => (
-            <Reading key={`${reading.lens}-${index}`} reading={reading} />
+            <div key={`${reading.lens}-${index}`}>
+              <Reading reading={reading} />
+              <EvidenceLinks ids={reading.evidence_ids ?? []} />
+            </div>
           ))}
           {engine.narrative && (
             <details style={{ marginTop: 10 }}>
@@ -205,6 +208,24 @@ export default function EngineReadings({ data }: { data: Readings }) {
           )}
         </div>
       ))}
+      {data.fundamental_preview && (
+        <div style={{ border: "1px solid var(--line)", padding: "12px 14px" }}>
+          <Typography.Text strong>独立基本面预览</Typography.Text>{" "}
+          <Tag>按当前证据重算 · 不参与正式融合</Tag>
+          {data.fundamental_preview.readings.map(({ lens, summary, evidence_ids }) => (
+            <div key={lens} style={{ paddingTop: 8 }}>
+              {summary} <EvidenceLinks ids={evidence_ids} />
+            </div>
+          ))}
+        </div>
+      )}
     </Space>
   );
+}
+
+function EvidenceLinks({ ids }: { ids: number[] }) {
+  return <>{ids.map((id) => (
+    <a key={id} href={`/api/announcements/evidence/${id}/original`}
+      target="_blank" rel="noreferrer" style={{ marginLeft: 8 }}>原始公告 #{id}</a>
+  ))}</>;
 }
