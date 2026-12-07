@@ -234,6 +234,8 @@ P05 要的是三个**互相独立**的分析 Agent。Technical 与 Catalyst 已�
 | Catalyst | P03 项目事件 | **价格、成交量、技术指标**、其他引擎 | ✅ 真 Agent |
 | Fundamental | —— | —— | ⚠️ 仍是投影 |
 
+融资链可单独做只读回放：`backend/.venv/bin/python scripts/replay_financing.py`。准备本地公告原件的方式和试点边界见[融资回放说明](docs/p56-financing-replay-pilot.md)。该工具不接入正式评分。
+
 ### Technical Agent
 
 ### 七个视角
