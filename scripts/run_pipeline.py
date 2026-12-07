@@ -19,7 +19,20 @@ from app.services.pipeline import run_daily_pipeline  # noqa: E402
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trigger", default="cli")
+    parser.add_argument("--p56-shadow", action="store_true", help="compare fusion using stored data without writes")
     args = parser.parse_args()
+
+    if args.p56_shadow:
+        from app.database import SessionLocal
+        from app.services.p56_shadow import run_shadow
+
+        with SessionLocal() as session:
+            session.connection().exec_driver_sql("PRAGMA query_only = ON")
+            report = run_shadow(session)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        if report["failed"]:
+            raise SystemExit(1)
+        return
 
     init_db()
     stats = run_daily_pipeline(trigger=args.trigger)
