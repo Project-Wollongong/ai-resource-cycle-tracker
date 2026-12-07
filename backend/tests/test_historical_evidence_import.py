@@ -63,3 +63,24 @@ def test_an_unknown_document_kind_still_gets_a_usable_title():
     title = module._document_title("MRE", datetime(2026, 6, 30))
 
     assert "MRE" in title and "2026-06-30" in title
+
+
+def test_same_day_different_pdfs_can_have_distinct_announcement_rows(db_session, monkeypatch):
+    from types import SimpleNamespace
+    import runpy
+
+    from app.models import Announcement
+
+    script = Path(__file__).resolve().parents[2] / "scripts" / "import_announcements.py"
+    attach = runpy.run_path(str(script))["_attach_announcement"]
+    monkeypatch.setitem(attach.__globals__, "extract_pdf_text", lambda _: ("Drilling results", None))
+    monkeypatch.setitem(attach.__globals__, "get_analyzer", lambda _: SimpleNamespace(analyze=lambda *a, **k: None))
+    stock = Stock(code="DUP", name="Two documents", commodity="gold")
+    db_session.add(stock)
+    db_session.flush()
+    docs = [SimpleNamespace(title="New high-grade drilling results", file_hash_sha256=c * 64) for c in ("a", "b")]
+    for doc in docs:
+        attach(db_session, stock, doc, "DRILL", datetime(2026, 6, 30), FIXTURE)
+    rows = db_session.query(Announcement).filter_by(stock_id=stock.id).all()
+    assert len(rows) == 2 and len({r.ann_id for r in rows}) == 2
+    assert {r.id for r in rows} == {doc.announcement_id for doc in docs}
