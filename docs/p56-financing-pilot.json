@@ -1,0 +1,30 @@
+{
+  "documents": [
+    {"code": "MEK", "published": "2026-09-25", "sha256": "30b4aba12b7783c9802ab0f0465fd39b138e57f9bd2b39d1276d12b1ac647cd7"},
+    {"code": "MEK", "published": "2026-10-01", "sha256": "50b5249b57643043dfdfefa04db7c974c3a4aedf76efb05de1e1d00d037e1c5b"},
+    {
+      "code": "MEK", "published": "2026-10-29", "sha256": "8379fff25ff6c61ec4ea14a5f78c1192085b6b5746a6808f6330fb461d841604",
+      "category": "PERIODIC REPORTS", "headline": "Quarterly Activities & Appendix 5B Cash Flow Report", "support_pages": [8],
+      "source_url": "https://www.listcorp.com/asx/mek/meeka-metals-limited/news/quarterly-activities-appendix-5b-cash-flow-report-3429135.html"
+    },
+    {
+      "code": "MEK", "published": "2026-11-24", "sha256": "fa7e61bfc1d8a2f32e194f5206cb67e6d97f4737b527693d23dabd0e1f235d36",
+      "support_pages": [2]
+    },
+    {
+      "code": "MEK", "published": "2026-12-01", "sha256": "b17ade9c162f288eef62681aa072990342b9703b01cf795d22719d7f5c03ae00",
+      "category": "ISSUED CAPITAL", "headline": "Completion of Tranche 2 Placement and Cleansing Notice", "evidence_id": "6A1358273",
+      "pilot_pdf": "MEK/2026-12-01-tranche-2-issue.pdf",
+      "source_url": "https://www.listcorp.com/asx/mek/meeka-metals-limited/news/completion-of-tranche-2-placement-and-cleansing-notice-3445625.html"
+    },
+    {
+      "code": "MEK", "published": "2026-12-01", "sha256": "5ee690df1a8e17a913e65e9a41d283395df9e37d046567ec52c5b26208f02670",
+      "category": "ISSUED CAPITAL", "headline": "Application for quotation of securities - MEK", "evidence_id": "6A1358271",
+      "pilot_pdf": "MEK/2026-12-01-appendix-2a.pdf", "support_pages": [3, 5],
+      "source_url": "https://www.listcorp.com/asx/mek/meeka-metals-limited/news/application-for-quotation-of-securities-mek-3445622.html"
+    },
+    {"code": "HAS", "published": "2026-11-05", "sha256": "a71446ffbac7cc1394348c28e5b1f1587f8aa7454f394008b3b09c2b97f61c86"},
+    {"code": "BMN", "published": "2026-09-29", "sha256": "c38d31556585b13d785d15a7ffd8e1bc90d005d9b77ae889b8602058b7f49922"}
+  ],
+  "checkpoints": ["2026-09-24", "2026-09-25", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-28", "2026-10-29", "2026-11-05", "2026-11-23", "2026-11-24", "2026-11-30", "2026-12-01", "2026-12-04"]
+}

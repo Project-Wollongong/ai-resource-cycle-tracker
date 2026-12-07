@@ -1,0 +1,66 @@
+{
+  "documents": [
+    {
+      "code": "ADG", "published": "2025-02-07", "evidence_id": "ADG-20250207-placement",
+      "category": "ISSUED CAPITAL", "headline": "Adelong Gold Successfully Completes Capital Raise",
+      "pilot_pdf": "ADG/2025-02-07-placement.pdf", "support_pages": [2],
+      "sha256": "086415df9928e76ae520398afd5e378dfdd3fffd5af4bbf73610ceed806f3b04",
+      "source_url": "https://api.investi.com.au/api/announcements/adg/251f83d1-394.pdf"
+    },
+    {
+      "code": "ADG", "published": "2025-02-17", "evidence_id": "ADG-20250217-issue",
+      "category": "ISSUED CAPITAL", "headline": "Cleansing Notice",
+      "pilot_pdf": "ADG/2025-02-17-issue.pdf",
+      "sha256": "b00f0af9634ecc9b735a0a3f708d245dca6aff99a9832e2089360ebf880c9dbc",
+      "source_url": "https://api.investi.com.au/api/announcements/adg/71b4500f-f6a.pdf"
+    },
+    {
+      "code": "A1M", "published": "2025-06-24", "evidence_id": "6A1269756",
+      "category": "ISSUED CAPITAL", "headline": "Successful $55M Placement",
+      "pilot_pdf": "A1M/2025-06-24-placement.pdf", "support_pages": [2],
+      "sha256": "30ce645ed3ecb366bc2d0a911af17a9b449573ef34305f1d2f7a465a68f74ef8",
+      "source_url": "https://announcements.asx.com.au/asxpdf/20250624/pdf/06l1hytn85hk3l.pdf"
+    },
+    {
+      "code": "A1M", "published": "2025-06-30", "evidence_id": "A1M-20250630-issue",
+      "category": "ISSUED CAPITAL", "headline": "Cleansing Notice",
+      "pilot_pdf": "A1M/2025-06-30-issue.pdf",
+      "sha256": "d747bc41520e480b32b30584e2a731aeb740e4776347f8fae18c175ee0768f19",
+      "source_url": "https://announcements.asx.com.au/asxpdf/20250630/pdf/06l8093gzsy5dr.pdf"
+    },
+    {
+      "code": "A1M", "published": "2025-07-10", "evidence_id": "A1M-20250710-meeting-notice",
+      "category": "NOTICE OF MEETING", "headline": "Notice of Extraordinary General Meeting",
+      "pilot_pdf": "A1M/2025-07-10-meeting-notice.pdf", "support_pages": [2],
+      "sha256": "e7b9d2e6e38f4ff525c8d67316caeb8c6ed8fb90827c3e63f2f43ea85120f6d3",
+      "source_url": "https://announcements.asx.com.au/asxpdf/20250710/pdf/06lnmtw2nfq1m8.pdf"
+    },
+    {
+      "code": "A1M", "published": "2025-07-21", "evidence_id": "6A1273788",
+      "category": "PERIODIC REPORTS", "headline": "Quarterly Activities Report",
+      "pilot_pdf": "A1M/2025-07-21-quarterly.pdf", "support_pages": [18],
+      "sha256": "d09a16122783f570508a50758d11da7bc31c0e0f3f1e773cda446609a3bd4ac3",
+      "source_url": "https://minedocs.com/30/AIC-Mines-QR-Q4-06302025.pdf"
+    },
+    {
+      "code": "A1M", "published": "2025-08-20", "evidence_id": "A1M-20250820-approval",
+      "category": "NOTICE OF MEETING", "headline": "Results of Extraordinary General Meeting",
+      "pilot_pdf": "A1M/2025-08-20-approval.pdf", "support_pages": [2],
+      "sha256": "586096e4a17c6106eb0d1180ee2717d2d43962060ebd9329780dbef545b51b1d",
+      "source_url": "https://announcements.asx.com.au/asxpdf/20250820/pdf/06n34b26lb03mm.pdf"
+    },
+    {
+      "code": "PIM", "published": "2025-12-17", "evidence_id": "6A1303829",
+      "category": "ISSUED CAPITAL", "headline": "Cancellation of Tranche 2 Placement",
+      "pilot_pdf": "PIM/2025-12-17-cancellation.pdf",
+      "sha256": "4a1b0244d52dea9de537ddd036ee7c482d8ab61bfbcc7d8b89f56b62e01c2af1",
+      "source_url": "https://investorpa.com/announcement-pdf/20251217/236041.pdf"
+    }
+  ],
+  "checkpoints": [
+    "2025-02-06", "2025-02-07", "2025-02-16", "2025-02-17",
+    "2025-06-23", "2025-06-24", "2025-06-29", "2025-06-30",
+    "2025-07-10", "2025-07-20", "2025-07-21", "2025-08-19", "2025-08-20",
+    "2025-12-16", "2025-12-17"
+  ]
+}
