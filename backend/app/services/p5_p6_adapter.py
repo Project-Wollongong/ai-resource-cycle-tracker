@@ -505,6 +505,10 @@ def _opportunity_strength(session: Session, analytical_ids: list[int]) -> tuple[
         .all()
         if analytical_ids else []
     )
+    return _strength_from_readings(rows)
+
+
+def _strength_from_readings(rows: list[AnalyticalSignal]) -> tuple[str, dict]:
     positive = [row for row in rows if row.direction == "positive"]
     negative = [row for row in rows if row.direction == "negative"]
     up_sources = {row.dependency_group for row in positive if row.dependency_group}
@@ -573,6 +577,10 @@ def _fusion_confidence(session: Session, analytical_ids: list[int]) -> str:
         session.query(AnalyticalSignal).filter(AnalyticalSignal.id.in_(analytical_ids)).all()
         if analytical_ids else []
     )
+    return _confidence_from_readings(rows)
+
+
+def _confidence_from_readings(rows: list[AnalyticalSignal]) -> str:
     directional = [row for row in rows if row.direction != "neutral"]
     sources = {row.dependency_group for row in directional if row.dependency_group}
     if not sources:
@@ -603,9 +611,14 @@ def _signal_structure(session: Session, analytical_ids: list[int]) -> str:
 
 
 def _evidence_independence(session: Session, analytical_ids: list[int]) -> str:
+    rows = session.query(AnalyticalSignal).filter(AnalyticalSignal.id.in_(analytical_ids)).all()
+    return _independence_from_readings(rows)
+
+
+def _independence_from_readings(rows: list[AnalyticalSignal]) -> str:
     groups = {
         row.dependency_group
-        for row in session.query(AnalyticalSignal).filter(AnalyticalSignal.id.in_(analytical_ids)).all()
+        for row in rows
         if row.dependency_group
     }
     if len(groups) >= 3:
