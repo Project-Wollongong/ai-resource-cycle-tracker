@@ -17,7 +17,10 @@ import json
 from datetime import date
 from typing import Sequence
 
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
+
+from .point_in_time import as_of_cutoff_utc, visible_as_of
 
 from ..analysis.catalyst_lenses import (
     REPORTED,
@@ -37,16 +40,35 @@ _MAGNITUDE = {"minor": 0.25, "moderate": 0.5, "strong": 0.75, "exceptional": 1.0
 _CONFIDENCE = {"low": 0.4, "medium": 0.65, "high": 0.85}
 
 
-def load_events(session: Session, stock_id: int) -> list[ProjectEvent]:
+def load_events(session: Session, stock_id: int, as_of: date | None = None) -> list[ProjectEvent]:
     """Live P03 events for one stock. Superseded parse runs are excluded, so a
-    figure that a corrected re-parse replaced cannot come back as progress."""
-    rows = (
+    figure that a corrected re-parse replaced cannot come back as progress.
+
+    With ``as_of``, only events known by the end of that Sydney day are read
+    (``available_at``), so a replay cannot see a later announcement. Events
+    marked superseded or withdrawn are dropped, unless that status was set
+    after the cutoff: on the as-of day they were still current.
+    """
+    query = (
         session.query(P3Event)
         .join(P3ParseRun, P3ParseRun.id == P3Event.parse_run_id)
-        .filter(P3Event.stock_id == stock_id, P3ParseRun.status.in_(LIVE_RUNS))
-        .order_by(P3Event.occurred_on, P3Event.id)
-        .all()
+        .filter(
+            P3Event.stock_id == stock_id,
+            P3ParseRun.status.in_(LIVE_RUNS),
+            P3Event.active_result.is_(True),
+        )
     )
+    if as_of is None:
+        query = query.filter(P3Event.validity_status == "current")
+    else:
+        cutoff = as_of_cutoff_utc(as_of)
+        query = visible_as_of(query, P3Event, cutoff).filter(
+            or_(
+                P3Event.validity_status == "current",
+                and_(P3Event.validity_updated_at.is_not(None), P3Event.validity_updated_at > cutoff),
+            )
+        )
+    rows = query.order_by(P3Event.occurred_on, P3Event.id).all()
     events = []
     for row in rows:
         try:
@@ -70,7 +92,7 @@ def load_events(session: Session, stock_id: int) -> list[ProjectEvent]:
 
 def analyse(session: Session, stock_id: int, as_of: date) -> list[AnalyticalSignal]:
     """Run the seven lenses, persist the signals, and refresh the forward map."""
-    events = load_events(session, stock_id)
+    events = load_events(session, stock_id, as_of)
     readings = read_all(events, as_of)
     narrative = build_narrative(readings, as_of)
 
