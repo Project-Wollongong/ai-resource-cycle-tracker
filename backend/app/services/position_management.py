@@ -271,7 +271,23 @@ def _thesis_delta(
     }
 
 
+# The old cycle-score risk chain (risk_score < 30) is being retired; until the
+# Fundamental funding reading replaces it, it may flag a position for review
+# but never invalidate the thesis or suggest an exit on its own.
+LEGACY_BLOCKER_PREFIX = "legacy_risk"
+LEGACY_ADVISORY_REASON = (
+    "Advisory only (仅供参考): the legacy risk score flagged this position. "
+    "That score is being retired and does not trigger an exit on its own; review the evidence."
+)
+
+
+def _only_legacy_blockers(blockers: list) -> bool:
+    return bool(blockers) and all(str(b).startswith(LEGACY_BLOCKER_PREFIX) for b in blockers)
+
+
 def _thesis_status(delta: dict[str, Any]) -> str:
+    if _only_legacy_blockers(delta["blocking_conditions"]):
+        return "weakened"
     if delta["blocking_conditions"]:
         return "invalidated"
     if delta["risk"] == "worsened":
@@ -294,6 +310,8 @@ def _catalyst_status(fusion: FusionRecord | None, attention: AttentionState | No
 def _risk_status(fusion: FusionRecord | None, trade_decision: TradeDecision | None) -> str:
     blockers = _json_list(fusion.blocking_conditions_json if fusion is not None else None)
     risks = _json_list(trade_decision.key_risks_json if trade_decision is not None else None)
+    if _only_legacy_blockers(blockers):
+        return "elevated"
     if blockers:
         return "critical"
     if any("overheating" in risk or "limited independent evidence" in risk for risk in risks):
@@ -309,6 +327,8 @@ def _suggested_action(
     current_price = position.current_price
     if position.thesis_status == "invalidated" or position.risk_status == "critical":
         return "exit"
+    if _only_legacy_blockers(_json_list(fusion.blocking_conditions_json if fusion is not None else None)):
+        return "review"
     if current_price is not None and position.price_stop is not None and current_price <= position.price_stop:
         return "review"
     if trade_decision is not None and trade_decision.decision == "pass":
@@ -330,6 +350,10 @@ def _review_reason(
 ) -> str:
     if position.suggested_action == "exit":
         return "Thesis or risk status indicates exit review is required."
+    if position.suggested_action == "review" and _only_legacy_blockers(
+        _json_list(fusion.blocking_conditions_json if fusion is not None else None)
+    ):
+        return LEGACY_ADVISORY_REASON
     if position.suggested_action == "review":
         return "Position requires review due to stop, risk, or latest trade decision state."
     if position.suggested_action == "add":
