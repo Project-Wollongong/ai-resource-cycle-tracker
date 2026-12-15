@@ -61,7 +61,7 @@ DEFAULTS: dict[str, Any] = {
         "monthly_budget_usd": 20.0,
         "max_calls_per_day": 40,
         "max_calls_per_stock_per_day": 1,
-        "max_output_tokens": 2000,
+        "max_output_tokens": 6000,  # a full v0.3 assessment plus a Chinese narrative; reasoning models spend output tokens too
         "timeout_seconds": 60,
         "max_retries": 2,
     },

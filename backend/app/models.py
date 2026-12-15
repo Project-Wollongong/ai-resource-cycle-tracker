@@ -1256,6 +1256,35 @@ class DailyReport(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class P06Assessment(Base):
+    """P06 v0.3 Trader Assessment record. Shadow only: nothing reads it for
+    official ratings or attention levels until it has been compared on replay."""
+
+    __tablename__ = "p06_assessments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    stock_id: Mapped[int] = mapped_column(ForeignKey("stocks.id"), index=True)
+    as_of_time: Mapped[datetime] = mapped_column(DateTime, index=True)  # naive UTC
+    mode: Mapped[str] = mapped_column(String(20), default="shadow", index=True)
+    status: Mapped[str] = mapped_column(String(20), index=True)  # ok / invalid / failed
+    agent_version: Mapped[str] = mapped_column(String(80))
+    prompt_version: Mapped[str] = mapped_column(String(80))
+    output_schema_version: Mapped[str] = mapped_column(String(80))
+    model: Mapped[str] = mapped_column(String(80))
+    assessment_status: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    primary_state: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    opportunity_strength: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    directional_bias: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    reversal_assessment: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    assessment_json: Mapped[str] = mapped_column(Text, default="{}")
+    narrative: Mapped[str | None] = mapped_column(Text, nullable=True)
+    p05_signal_ids_json: Mapped[str] = mapped_column(Text, default="[]")
+    context_hash: Mapped[str] = mapped_column(String(64))
+    llm_call_id: Mapped[int | None] = mapped_column(ForeignKey("llm_calls.id"), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+
+
 class LlmCall(Base):
     """One attempted LLM request: the ledger the budget and call caps read."""
 
