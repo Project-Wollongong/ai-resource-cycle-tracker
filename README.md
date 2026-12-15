@@ -88,6 +88,10 @@ npm install
 npm run dev
 ```
 
+## 部署上线
+
+前端放 Vercel、后端用 Docker 放在自己的服务器上，步骤见 [deploy/README.md](deploy/README.md)。
+
 ## 环境变量
 
 后端配置位于 `backend/.env`。
