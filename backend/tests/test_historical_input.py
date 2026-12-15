@@ -84,15 +84,13 @@ def test_historical_input_rolls_weekend_back_to_latest_price_bar(db_session):
 
 
 def test_historical_input_includes_end_of_day_announcement(db_session):
+    # The as-of day ends at midnight Sydney. In July (AEST, UTC+10) that is
+    # 14:00 UTC, so a 13:59:59 UTC release is in and a 14:00:00 UTC one is the
+    # next Sydney morning.
     stock = add_stock(db_session)
     add_price_bars(db_session, stock, [1.0, 1.1])
-    add_announcement(db_session, stock, "end-of-day", datetime.combine(date(2026, 7, 4), time.max))
-    add_announcement(
-        db_session,
-        stock,
-        "next-microsecond",
-        datetime.combine(date(2026, 7, 4), time.max) + timedelta(microseconds=1),
-    )
+    add_announcement(db_session, stock, "end-of-day", datetime(2026, 7, 4, 13, 59, 59))
+    add_announcement(db_session, stock, "next-sydney-day", datetime(2026, 7, 4, 14, 0, 0))
 
     payload = build_historical_analysis_input(db_session, stock, date(2026, 7, 4))
 

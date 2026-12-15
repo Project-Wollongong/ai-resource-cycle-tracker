@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event as sa_event,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -330,6 +331,8 @@ class PriceBar(Base):
     low: Mapped[float] = mapped_column(Float)
     close: Mapped[float] = mapped_column(Float)
     volume: Mapped[int] = mapped_column(Integer)
+    available_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)  # point-in-time, naive UTC
+    available_at_basis: Mapped[str | None] = mapped_column(String(30), nullable=True)
 
     stock: Mapped[Stock] = relationship(back_populates="price_bars")
 
@@ -344,6 +347,8 @@ class CommodityBar(Base):
     instrument: Mapped[str] = mapped_column(String(20), index=True)
     date: Mapped[date] = mapped_column(Date, index=True)
     close: Mapped[float] = mapped_column(Float)
+    available_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)  # point-in-time, naive UTC
+    available_at_basis: Mapped[str | None] = mapped_column(String(30), nullable=True)
 
 
 class InstrumentMapping(Base):
@@ -412,6 +417,8 @@ class Announcement(Base):
     revision_tags_json: Mapped[str] = mapped_column(Text, default="[]")
     classification_source: Mapped[str] = mapped_column(String(40), default="title_routing")
     classification_version: Mapped[str] = mapped_column(String(40), default="p03_family_v1")
+    available_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)  # point-in-time, naive UTC
+    available_at_basis: Mapped[str | None] = mapped_column(String(30), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     stock: Mapped[Stock] = relationship(back_populates="announcements")
@@ -521,6 +528,8 @@ class P3Fact(Base):
     parent_fact_id: Mapped[int | None] = mapped_column(ForeignKey("p3_facts.id"), nullable=True, index=True)
     display_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
     metadata_json: Mapped[str] = mapped_column(Text, default="{}")
+    available_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)  # point-in-time, naive UTC
+    available_at_basis: Mapped[str | None] = mapped_column(String(30), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -695,6 +704,8 @@ class P3Event(Base):
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     occurred_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     reported_on: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    available_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)  # point-in-time, naive UTC
+    available_at_basis: Mapped[str | None] = mapped_column(String(30), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -887,6 +898,8 @@ class P4Feature(Base):
     evidence_json: Mapped[str] = mapped_column(Text, default="{}")
     formula_version: Mapped[str] = mapped_column(String(80), default="manual_v1")
     metadata_json: Mapped[str] = mapped_column(Text, default="{}")
+    available_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)  # point-in-time, naive UTC
+    available_at_basis: Mapped[str | None] = mapped_column(String(30), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -1393,3 +1406,13 @@ class AnnouncementVersionRelation(Base):
     reviewed_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+def _stamp_available_at(_mapper, connection, target) -> None:
+    from .services.point_in_time import stamp_available_at
+
+    stamp_available_at(target, connection)
+
+
+for _pit_model in (Announcement, PriceBar, CommodityBar, P3Fact, P3Event, P4Feature):
+    sa_event.listen(_pit_model, "before_insert", _stamp_available_at)
