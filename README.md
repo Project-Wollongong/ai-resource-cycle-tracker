@@ -102,6 +102,7 @@ npm run dev
 | `PRICE_SOURCES` | 默认仅 `yfinance`。可按顺序指定 `yfinance,csv,eodhd`，只启用有权限的来源 |
 | `PRICE_CSV_DIR` | 本地日线目录，默认项目根目录下的 `data/prices` |
 | `EODHD_API_TOKEN` | 仅在启用 EODHD 时需要，不要提交到 Git |
+| `ENABLE_BACKUP` / `BACKUP_DIR` / `BACKUP_REMOTE` / `BACKUP_KEEP_DAYS` | 每天 21:00（悉尼）备份数据库快照和 PDF 证据。数据库快照会先做完整性检查再压缩，默认保留 14 天；PDF 只复制新增或变化的文件。`BACKUP_REMOTE` 填 rclone 目标后会再复制一份到云存储。需要同时开启 `ENABLE_SCHEDULER`；也可以手动运行 `scripts/backup_data.py` |
 | `ASX_ACCESS_TOKEN` | ASX 前端接口 token，失效时需要更新 |
 | `AI_ANALYZER` | `noop` / `rules_fulltext` / `claude`。默认 `rules_fulltext`：纯正则抽取钻孔数据并与本公司历史比出分位，不发生任何 API 调用 |
 | `AI_ANALYZER_ALLOW_PAID_CALLS` / `ANTHROPIC_API_KEY` | 只有选择 `claude` 且显式允许付费调用时才会调用 Anthropic |
