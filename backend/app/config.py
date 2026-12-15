@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     # notifications
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+    # Telegram alert when a scheduled or CLI run fails, or ASX blocks the
+    # announcement API. Uses the Telegram bot and chat above.
+    enable_failure_alerts: bool = True
+    alert_repeat_hours: int = 6
     email_smtp_host: str = ""
     email_smtp_port: int = 587
     email_smtp_username: str = ""
