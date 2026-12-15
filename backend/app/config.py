@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     email_to: str = ""
     email_use_tls: bool = True
 
+    # Browser origins allowed to call the API, comma separated. Add the
+    # deployed frontend URL here (e.g. https://tracker.example.com).
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
     # AI analysis layer. Defaults are intentionally cost-safe: no paid model
     # request is made unless AI_ANALYZER=claude, ANTHROPIC_API_KEY is present,
     # and AI_ANALYZER_ALLOW_PAID_CALLS=true. rules_fulltext is the default
@@ -76,6 +80,13 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def cors_origin_list() -> list[str]:
+    """Split CORS_ORIGINS into a clean list; a wildcard is refused because
+    the API sends credentials."""
+    origins = [o.strip().rstrip("/") for o in settings.cors_origins.split(",")]
+    return [o for o in origins if o and o != "*"]
 
 
 def market_tz() -> ZoneInfo:
