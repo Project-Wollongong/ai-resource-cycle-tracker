@@ -1,11 +1,13 @@
 """APScheduler daily job — weekdays after ASX close, Australia/Sydney."""
 
 import logging
+from datetime import datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from .config import market_tz, settings
+from .market_calendar import asx_open
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +15,12 @@ logger = logging.getLogger(__name__)
 def _run_scheduled_pipeline() -> None:
     from .services.pipeline import run_daily_pipeline
 
-    run_daily_pipeline(trigger="scheduled")
+    if not asx_open(datetime.now(market_tz()).date()):
+        logger.info("daily refresh skipped: ASX closed")
+        return
+    stats = run_daily_pipeline(trigger="scheduled")
+    if stats.get("errors") or stats.get("blocked_sources") or stats.get("skipped"):
+        logger.warning("daily update incomplete; check the data runs page")
 
 
 def start_scheduler() -> BackgroundScheduler:

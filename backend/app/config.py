@@ -1,6 +1,7 @@
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]  # repo root
@@ -27,6 +28,17 @@ class Settings(BaseSettings):
     request_delay_max: float = 3.0
     request_max_retries: int = 3
     ohlcv_backfill_days: int = 500
+    price_sources: str = "yfinance"
+    eodhd_api_token: SecretStr = SecretStr("")
+    price_csv_dir: str = str(BASE_DIR / "data" / "prices")
+
+    @field_validator("price_sources")
+    @classmethod
+    def validate_price_sources(cls, value: str) -> str:
+        sources = [s.strip().lower() for s in value.split(",")]
+        if len(set(sources)) != len(sources) or not set(sources) <= {"yfinance", "csv", "eodhd"}:
+            raise ValueError("PRICE_SOURCES must list distinct values from yfinance,csv,eodhd")
+        return ",".join(sources)
 
     # scheduler (Australia/Sydney, after ASX 16:00 close)
     enable_startup_refresh: bool = False

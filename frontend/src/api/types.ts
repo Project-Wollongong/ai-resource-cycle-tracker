@@ -939,6 +939,23 @@ export interface TodayItem {
 }
 
 export interface TodayBoard {
+  sync?: {
+    price_providers?: string[];
+    instrument_failures?: string[];
+    suspended?: string[];
+    expected_price_date: string;
+    stale_prices: string[];
+    latest_announcement: string | null;
+    checked_at: string | null;
+    status: string;
+    rate_limited: boolean;
+    announcement_failures: string[];
+    unchecked: string[];
+    no_new: number;
+    added: number;
+    document_failures: number;
+    gaps: string[];
+  };
   as_of: string | null;
   scored: number;
   universe: number;

@@ -22,7 +22,8 @@ def build_daily_report(session: Session, run_stats: dict | None = None) -> Daily
     if report_date is None:
         report_date = date.today()
 
-    stocks = session.query(Stock).filter_by(active=True).order_by(Stock.code).all()
+    stocks = (session.query(Stock).filter_by(active=True)
+              .filter(Stock.listing_status.notin_(["Suspended", "Delisted"])).order_by(Stock.code).all())
     views = [build_stock_view(session, s) for s in stocks]
     scored = [v for v in views if v.latest_score is not None]
     scored.sort(key=lambda v: v.latest_score.cycle_score, reverse=True)
@@ -42,7 +43,8 @@ def build_daily_report(session: Session, run_stats: dict | None = None) -> Daily
     signal_rows = (
         session.query(Signal, Stock)
         .join(Stock, Signal.stock_id == Stock.id)
-        .filter(Signal.date == report_date, Signal.source == "live")
+        .filter(Signal.date == report_date, Signal.source == "live",
+                Stock.id.in_([s.id for s in stocks]))
         .order_by(Stock.code)
         .all()
     )
@@ -133,7 +135,8 @@ def build_daily_review(
     today_snaps = (
         session.query(ScoreSnapshot, Stock)
         .join(Stock, ScoreSnapshot.stock_id == Stock.id)
-        .filter(ScoreSnapshot.date == report_date, Stock.active.is_(True))
+        .filter(ScoreSnapshot.date == report_date, Stock.active.is_(True),
+                Stock.listing_status.notin_(["Suspended", "Delisted"]))
         .all()
     )
     previous = {
