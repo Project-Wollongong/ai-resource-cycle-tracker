@@ -105,6 +105,7 @@ npm run dev
 | `ASX_ACCESS_TOKEN` | ASX 前端接口 token，失效时需要更新 |
 | `AI_ANALYZER` | `noop` / `rules_fulltext` / `claude`。默认 `rules_fulltext`：纯正则抽取钻孔数据并与本公司历史比出分位，不发生任何 API 调用 |
 | `AI_ANALYZER_ALLOW_PAID_CALLS` / `ANTHROPIC_API_KEY` | 只有选择 `claude` 且显式允许付费调用时才会调用 Anthropic |
+| `SITE_USERNAME` / `SITE_PASSWORD` | 整站登录（浏览器弹窗输入账号密码）。部署前必须设置密码；留空表示关闭，只用于本地开发。`/api/health` 不需要登录，方便外部监控 |
 | `ADMIN_API_TOKEN` | 前端设置页执行 pipeline、replay、配置编辑等管理操作所需 token |
 
 权重、标签阈值、信号阈值、商品映射、回测基准存储在数据库 `app_config` 表，可在前端设置页修改，无需重启。

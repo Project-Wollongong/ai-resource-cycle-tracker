@@ -74,6 +74,11 @@ class Settings(BaseSettings):
     # Authorization: Bearer or X-Admin-Token.
     admin_api_token: str = ""
 
+    # Whole-site access: HTTP Basic auth on every /api route except
+    # /api/health. Empty SITE_PASSWORD turns it off (local development).
+    site_username: str = "tracker"
+    site_password: str = ""
+
 
 settings = Settings()
 
