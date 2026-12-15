@@ -7,6 +7,7 @@ from math import isfinite
 
 from sqlalchemy.orm import Session
 
+from .p5_fundamental_lenses import read_project_lenses
 from ..models import Announcement, EvidenceDocument, P3Event, P3Fact, P3ParseRun, P4Feature
 
 LOGIC_VERSION = "fundamental_evidence_v2"
@@ -212,5 +213,6 @@ def read_preview(session: Session, stock_id: int, as_of: date, *, publication_da
     readings = [
         _cash(features, as_of), _funding_change(facts, as_of),
         _financing(session, stock_id, cutoff, as_of, features, publication_dates), _resource_change(facts, as_of),
+        *read_project_lenses(session, stock_id, as_of, publication_dates=publication_dates),
     ]
     return {"logic_version": LOGIC_VERSION, "as_of": as_of.isoformat(), "readings": readings}
