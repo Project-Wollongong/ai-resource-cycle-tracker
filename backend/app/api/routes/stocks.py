@@ -339,6 +339,14 @@ def stock_engine_readings(code: str, db: Session = Depends(get_db)):
             "drivers": _loads(row.key_drivers_json, []),
             "risks": _loads(row.key_risks_json, []),
             "dependency_group": row.dependency_group,
+            # P05 v1.0 output contract; null on rows written before it existed
+            "signal_type": row.signal_type,
+            "affected_entity_type": row.affected_entity_type,
+            "project_id": row.project_id,
+            "asset_unit_id": row.asset_unit_id,
+            "fact_ids": _loads(row.fact_ids_json, []),
+            "agent_version": row.agent_version,
+            "output_contract_version": row.output_contract_version,
         })
 
     metadata = _loads(fusion.metadata_json, {})

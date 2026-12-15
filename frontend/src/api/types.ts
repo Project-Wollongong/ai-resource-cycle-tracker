@@ -958,6 +958,15 @@ export interface EngineReading {
   drivers: string[];
   risks: string[];
   dependency_group: string | null;
+  /** P05 v1.0 output contract; null on readings written before it existed */
+  signal_type?: string | null;
+  /** stock | project | asset_unit */
+  affected_entity_type?: string | null;
+  project_id?: number | null;
+  asset_unit_id?: number | null;
+  fact_ids?: number[];
+  agent_version?: string | null;
+  output_contract_version?: string | null;
 }
 
 export interface LensRosterEntry {
