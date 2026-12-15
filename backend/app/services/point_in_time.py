@@ -17,6 +17,7 @@ tell an exact timestamp from a conservative estimate:
 - ``source_announcement``: a P3 fact or event, inherits its announcement.
 - ``source_document``: a P3 fact or event without an announcement, from the
   evidence document's date.
+- ``event_reported_on``: a P3 event with neither, from its own reported_on.
 - ``as_of_date_end_of_day``: a P4 feature, end of its as-of day in Sydney.
 - ``row_created_at``: nothing better was known; the time the row was written.
 """
@@ -58,6 +59,7 @@ BASIS_DATE_ONLY = "date_only_end_of_day"
 BASIS_MARKET_CLOSE = "market_close"
 BASIS_SOURCE_ANNOUNCEMENT = "source_announcement"
 BASIS_SOURCE_DOCUMENT = "source_document"
+BASIS_EVENT_REPORTED_ON = "event_reported_on"
 BASIS_AS_OF_DATE = "as_of_date_end_of_day"
 BASIS_ROW_CREATED = "row_created_at"
 
@@ -158,6 +160,11 @@ def _source_available_at(
     return None
 
 
+def _reported_on_available_at(reported_on: Any) -> tuple[datetime, str]:
+    available_at, _ = announcement_available_at(_coerce_datetime(reported_on))
+    return available_at, BASIS_EVENT_REPORTED_ON
+
+
 def _coerce_datetime(value: Any) -> datetime:
     if isinstance(value, datetime):
         return value
@@ -193,6 +200,8 @@ def stamp_available_at(target: Any, conn: Connection) -> None:
         derived = commodity_bar_available_at(target.instrument, target.date)
     elif isinstance(target, (P3Fact, P3Event)):
         derived = _source_available_at(conn, target.announcement_id, target.evidence_document_id)
+        if derived is None and isinstance(target, P3Event) and target.reported_on is not None:
+            derived = _reported_on_available_at(target.reported_on)
     elif isinstance(target, P4Feature) and target.as_of_date is not None:
         derived = p4_feature_available_at(target.as_of_date)
 
@@ -249,6 +258,8 @@ def _derive_for_row(conn: Connection, model: type, row: Any) -> tuple[datetime, 
         derived = p4_feature_available_at(_coerce_datetime(row["as_of_date"]).date())
     elif model in (P3Fact, P3Event):
         derived = _source_available_at(conn, row["announcement_id"], row["evidence_document_id"])
+        if derived is None and model is P3Event and row["reported_on"] is not None:
+            derived = _reported_on_available_at(row["reported_on"])
     if derived is None:
         created = row.get("created_at") if hasattr(row, "get") else None
         derived = (_coerce_datetime(created) if created else _utcnow(), BASIS_ROW_CREATED)
