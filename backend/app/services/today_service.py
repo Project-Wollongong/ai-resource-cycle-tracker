@@ -18,12 +18,14 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timezone
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..analysis.signals import is_confirming
-from ..models import Announcement, P4Feature, PriceBar, ScoreSnapshot, Signal, Stock
+from ..models import Announcement, P4Feature, PipelineRun, PipelineRunItem, PriceBar, ScoreSnapshot, Signal, Stock
+from .startup_refresh import expected_latest_price_date
 
 # Ordered by how loudly each should speak; also the sort order on the page.
 LEVEL_RANK = {"critical": 0, "caution": 1, "watch": 2, "unconfirmed": 3}
@@ -74,12 +76,52 @@ def _loads(raw: str | None) -> dict:
         return {}
 
 
-def _market_date(session: Session) -> date | None:
-    """Latest bar date across the universe — "today" on the market's calendar,
-    which is what the page should align to when the market is shut."""
-    from sqlalchemy import func
-
-    return session.query(func.max(PriceBar.date)).scalar()
+def _sync_status(session: Session, stocks: list[Stock], prices: dict) -> dict:
+    # A local re-score or a single-ticker retry is not a watchlist refresh.
+    run = (session.query(PipelineRun)
+           .filter(PipelineRun.pipeline_type == "daily",
+                   PipelineRun.retry_of_run_id.is_(None) | (PipelineRun.trigger == "retry_full"),
+                   PipelineRun.trigger.notin_(["manual_stock_retry", "retry_failed"]))
+           .order_by(PipelineRun.id.desc()).first())
+    stats = _loads(run.stats_json) if run else {}
+    checks = {}
+    if run:
+        checks = {item.stock_id: item for item in session.query(PipelineRunItem)
+                  .filter_by(run_id=run.id, item_type="announcements")}
+    expected = expected_latest_price_date()
+    latest = (session.query(func.max(Announcement.ann_date))
+              .filter(Announcement.stock_id.in_([s.id for s in stocks])).scalar())
+    failed, unchecked = [], []
+    added = no_new = 0
+    for stock in stocks:
+        item = checks.get(stock.id)
+        if not item or item.status == "running":
+            unchecked.append(stock.code)
+            continue
+        result = _loads(item.metadata_json)
+        if item.status == "failed" and "new" not in result:
+            failed.append(stock.code)
+        else:
+            added += result.get("new", 0)
+            no_new += int(result.get("new") == 0)
+    return {
+        "expected_price_date": expected,
+        "stale_prices": [s.code for s in stocks if s.listing_status != "Suspended"
+                         and (not prices.get(s.id) or prices[s.id] < expected)],
+        "suspended": [s.code for s in stocks if s.listing_status == "Suspended"],
+        "price_providers": sorted(set(stats.get("price_providers", {}).values())),
+        "instrument_failures": sorted(k for k, n in stats.get("instruments", {}).items() if n < 0),
+        "latest_announcement": latest.date() if latest else None,
+        "checked_at": run.finished_at.replace(tzinfo=timezone.utc) if run and run.finished_at else None,
+        "status": run.status if run else "unknown",
+        "rate_limited": bool(stats.get("price_rate_limited")),
+        "announcement_failures": failed,
+        "unchecked": unchecked,
+        "no_new": no_new,
+        "added": added,
+        "document_failures": sum(stats.get(k, 0) for k in ("evidence_download_failed", "evidence_text_failed", "p3_failed")),
+        "gaps": [gap["stock_code"] for gap in stats.get("announcement_gaps", [])],
+    }
 
 
 def _feature_reasons(session: Session, stock_id: int) -> list[Reason]:
@@ -228,10 +270,16 @@ def _announcement_reasons(session: Session, stock_id: int, on: date) -> list[Rea
 
 def build_today(session: Session) -> dict:
     """Stocks with something to say today, plus the tickers that stayed quiet."""
-    market_date = _market_date(session)
-    stocks = session.query(Stock).filter_by(active=True).order_by(Stock.code).all()
+    stocks = (session.query(Stock).filter_by(active=True).filter(Stock.listing_status != "Delisted")
+              .order_by(Stock.code).all())
+    prices = dict(session.query(PriceBar.stock_id, func.max(PriceBar.date))
+                  .filter(PriceBar.stock_id.in_([s.id for s in stocks]))
+                  .group_by(PriceBar.stock_id).all())
+    market_date = max((prices[s.id] for s in stocks if s.id in prices and s.listing_status != "Suspended"), default=None)
+    sync = _sync_status(session, stocks, prices)
     if market_date is None:
         return {
+            "sync": sync,
             "as_of": None,
             "scored": 0,
             "universe": len(stocks),
@@ -259,7 +307,7 @@ def build_today(session: Session) -> dict:
             .order_by(ScoreSnapshot.date.desc())
             .first()
         )
-        if snapshot is not None and snapshot.date == market_date:
+        if snapshot is not None and snapshot.date == market_date and stock.listing_status != "Suspended":
             scored += 1
 
         announcement_reasons = _announcement_reasons(session, stock.id, market_date)
@@ -267,7 +315,7 @@ def build_today(session: Session) -> dict:
 
         reasons = [
             *_feature_reasons(session, stock.id),
-            *_signal_reasons(session, stock.id, market_date),
+            *(_signal_reasons(session, stock.id, market_date) if stock.listing_status != "Suspended" else []),
             *announcement_reasons,
         ]
         if not reasons:
@@ -306,6 +354,7 @@ def build_today(session: Session) -> dict:
 
     items.sort(key=lambda item: (LEVEL_RANK.get(item["top_level"], 9), item["code"]))
     return {
+        "sync": sync,
         "as_of": market_date,
         "scored": scored,
         "universe": len(stocks),

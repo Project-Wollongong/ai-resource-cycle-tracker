@@ -89,13 +89,19 @@ class AsxJsonAnnouncementSource(AnnouncementSource):
                 last_error = RuntimeError(f"ASX 5xx ({resp.status_code}) for {code}")
                 time.sleep(2**attempt)
                 continue
-            if resp.status_code == 404:
-                logger.warning("ASX API has no announcements for %s", code)
-                return []
+            if not resp.is_success:
+                raise RuntimeError(f"ASX announcements HTTP {resp.status_code} for {code}")
             content_type = resp.headers.get("content-type", "")
             if "json" not in content_type:
                 raise SourceBlockedError(f"ASX API returned non-JSON ({content_type}) for {code}")
-            return self.parse_payload(resp.json(), count=count)
+            payload = resp.json()
+            data = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+                raise ValueError(f"ASX announcements missing items for {code}")
+            rows = self.parse_payload(payload, count=count)
+            if data["items"] and not rows:
+                raise ValueError(f"ASX announcements unreadable for {code}")
+            return rows
         raise SourceBlockedError(f"ASX API unreachable for {code}: {last_error}")
 
     def parse_payload(self, payload: dict, count: int | None = None) -> list[RawAnnouncement]:

@@ -26,11 +26,16 @@ import type {
 } from "../api/types";
 
 const COMMODITIES = ["gold", "copper", "lithium", "uranium", "rare_earth"];
+const LISTING: Record<string, string> = {
+  Listed: "上市", Suspended: "停牌", Delisted: "退市", Unknown: "未核实",
+};
 
 function WatchlistCard({ onChanged }: { onChanged: () => void }) {
   const [stocks, setStocks] = useState<StockWithScore[]>([]);
   const [adding, setAdding] = useState(false);
   const [form] = Form.useForm();
+  const [editing, setEditing] = useState<StockWithScore | null>(null);
+  const [profile] = Form.useForm();
 
   const load = useCallback(async () => {
     const [active, inactive] = await Promise.all([
@@ -58,16 +63,30 @@ function WatchlistCard({ onChanged }: { onChanged: () => void }) {
     }
   };
 
-  const deactivate = async (code: string) => {
-    await api.del(`/stocks/${code}`);
-    await load();
-    onChanged();
+  const saveStock = async (code: string, changes: object) => {
+    try {
+      await api.put(`/stocks/${code}`, changes);
+      setEditing(null);
+      await load();
+      onChanged();
+      message.success("股票池已更新");
+    } catch (e) {
+      message.error((e as Error).message);
+    }
   };
 
-  const reactivate = async (code: string) => {
-    await api.put(`/stocks/${code}`, { active: true });
-    await load();
-    onChanged();
+  const saveProfile = async () => {
+    if (!editing) return;
+    const values = await profile.validateFields();
+    const code = values.code.trim().toUpperCase();
+    if (code !== editing.code && !values.identity_effective_from) {
+      profile.setFields([{ name: "identity_effective_from", errors: ["变更代码需要填写生效日期"] }]);
+      return;
+    }
+    await saveStock(editing.code, {
+      listing_status: values.listing_status,
+      ...(code !== editing.code && { code, identity_effective_from: values.identity_effective_from }),
+    });
   };
 
   return (
@@ -90,6 +109,7 @@ function WatchlistCard({ onChanged }: { onChanged: () => void }) {
           { title: "公司", dataIndex: "name", ellipsis: true },
           { title: "品种", dataIndex: "commodity", width: 110, render: (c: string) => <Tag>{c}</Tag> },
           { title: "阶段", dataIndex: "stage", width: 100 },
+          { title: "上市状态", dataIndex: "listing_status", width: 96, render: (s: string) => LISTING[s] ?? s },
           {
             title: "状态",
             dataIndex: "active",
@@ -99,22 +119,40 @@ function WatchlistCard({ onChanged }: { onChanged: () => void }) {
           {
             title: "操作",
             key: "op",
-            width: 100,
-            render: (_, s) =>
-              s.active ? (
-                <Popconfirm title={`停用 ${s.code}?`} onConfirm={() => deactivate(s.code)}>
-                  <Button size="small" danger type="link">
-                    停用
-                  </Button>
-                </Popconfirm>
-              ) : (
-                <Button size="small" type="link" onClick={() => reactivate(s.code)}>
-                  启用
-                </Button>
-              ),
+            width: 160,
+            render: (_, s) => (
+              <Space size={0}>
+                <Button size="small" type="link" onClick={() => setEditing(s)}>状态与代码</Button>
+                {s.active ? (
+                  <Popconfirm title={`停用 ${s.code}?`} onConfirm={() => saveStock(s.code, { active: false })}>
+                    <Button size="small" danger type="link">停用</Button>
+                  </Popconfirm>
+                ) : (
+                  <Button size="small" type="link" disabled={s.listing_status === "Delisted"}
+                    onClick={() => saveStock(s.code, { active: true })}>启用</Button>
+                )}
+              </Space>
+            ),
           },
         ]}
       />
+      <Modal title={`管理 ${editing?.code ?? ""}`} open={!!editing} onOk={saveProfile}
+        onCancel={() => setEditing(null)} destroyOnClose>
+        <Form form={profile} layout="vertical" preserve={false}
+          initialValues={{ code: editing?.code, listing_status: editing?.listing_status }}>
+          <Form.Item name="listing_status" label="上市状态" rules={[{ required: true }]}>
+            <Select options={Object.entries(LISTING).map(([value, label]) => ({ value, label }))} />
+          </Form.Item>
+          <Form.Item name="code" label="当前 ASX 代码" rules={[{ required: true, whitespace: true }]}>
+            <Input maxLength={10} />
+          </Form.Item>
+          <Form.Item name="identity_effective_from" label="代码变更生效日期">
+            <Input type="date" />
+          </Form.Item>
+          <Alert type="info" showIcon message="请核对官方公告后再修改"
+            description="停牌期间保留公告跟踪，暂停行情和评分。退市会停用跟踪并保留历史。更换代码仅适用于同一家公司。" />
+        </Form>
+      </Modal>
       <Modal title="添加股票" open={adding} onOk={add} onCancel={() => setAdding(false)} destroyOnClose>
         <Form form={form} layout="vertical">
           <Form.Item name="code" label="ASX 代码" rules={[{ required: true }]}>

@@ -8,14 +8,16 @@ from sqlalchemy.orm import Session
 
 from ..analysis.ai_stub import (
     AnnouncementAnalyzer,
+    AnnouncementDocument,
     AnnouncementDocumentFetcher,
+    RuleBasedFullTextAnalyzer,
     insight_metrics_with_document,
 )
 from ..analysis.classifier import classify
 from ..analysis.p3_family_classifier import classify_families
 from ..config import market_tz
 from ..datasources.base import AnnouncementSource
-from ..models import Announcement, AnnouncementVersionRelation, Stock
+from ..models import Announcement, AnnouncementVersionRelation, EvidenceDocument, Stock
 from .evidence_service import ensure_evidence
 from .qualitative_mining_context import enrich_qualitative_context
 from .p3_parse_service import PARSER_VERSION, parse_evidence
@@ -99,63 +101,80 @@ def sync_announcements(
     evidence_downloaded = evidence_failed = text_extracted = text_failed = 0
     p3_parsed = p3_review_needed = p3_failed = p3_skipped = 0
     for raw in raws:
-        exists = (
-            session.query(Announcement.id)
-            .filter_by(stock_id=stock.id, ann_id=raw.ann_id)
-            .first()
-        )
-        if exists:
-            continue
-        classification = classify(raw.headline)
-        family_classification = classify_families(raw.headline, raw.raw)
-        # Store naive local (Australia/Sydney) so "announcement day" aligns
-        # with ASX trading dates.
-        ann_date = _normalise_announcement_datetime(raw.ann_date)
-        announcement = Announcement(
-            stock_id=stock.id,
-            ann_id=raw.ann_id,
-            headline=raw.headline,
-            ann_date=ann_date,
-            url=raw.url,
-            price_sensitive=raw.price_sensitive,
-            ann_type=classification.ann_type,
-            type_score=classification.type_score,
-            matched_keywords=json.dumps(classification.matched_keywords),
-            raw_payload=json.dumps(raw.raw),
-            document_category=family_classification.document_category,
-            official_header_type=family_classification.official_header_type,
-            official_subtype=family_classification.official_subtype,
-            standard_form=family_classification.standard_form,
-            event_families_json=json.dumps(family_classification.families, ensure_ascii=False),
-            event_labels_json=json.dumps(family_classification.event_labels, ensure_ascii=False),
-            revision_tags_json=json.dumps(family_classification.revision_tags, ensure_ascii=False),
-            classification_source=family_classification.source,
-        )
-        document = None
-        if analyzer.requires_document_text:
-            fetcher = document_fetcher or AnnouncementDocumentFetcher()
-            document = fetcher.fetch(raw.url)
-        insight = analyzer.analyze(
-            raw.headline,
-            classification.ann_type,
-            body_text=document.text if document is not None else None,
-            source_url=raw.url,
-        )
-        if insight is not None:
-            metrics = insight_metrics_with_document(insight, document)
-            metrics = enrich_qualitative_context(
-                session,
-                stock.code,
-                metrics,
-                ann_type=classification.ann_type,
+        announcement = session.query(Announcement).filter_by(stock_id=stock.id, ann_id=raw.ann_id).first()
+        is_new = announcement is None
+        if is_new:
+            classification = classify(raw.headline)
+            family_classification = classify_families(raw.headline, raw.raw)
+            # Store naive local (Australia/Sydney) so "announcement day" aligns
+            # with ASX trading dates.
+            ann_date = _normalise_announcement_datetime(raw.ann_date)
+            announcement = Announcement(
+                stock_id=stock.id,
+                ann_id=raw.ann_id,
+                headline=raw.headline,
+                ann_date=ann_date,
+                url=raw.url,
                 price_sensitive=raw.price_sensitive,
+                ann_type=classification.ann_type,
+                type_score=classification.type_score,
+                matched_keywords=json.dumps(classification.matched_keywords),
+                raw_payload=json.dumps(raw.raw),
+                document_category=family_classification.document_category,
+                official_header_type=family_classification.official_header_type,
+                official_subtype=family_classification.official_subtype,
+                standard_form=family_classification.standard_form,
+                event_families_json=json.dumps(family_classification.families, ensure_ascii=False),
+                event_labels_json=json.dumps(family_classification.event_labels, ensure_ascii=False),
+                revision_tags_json=json.dumps(family_classification.revision_tags, ensure_ascii=False),
+                classification_source=family_classification.source,
             )
-            announcement.ai_summary = insight.summary
-            announcement.ai_metrics = json.dumps(metrics)
-        session.add(announcement)
-        session.flush()
-        evidence = ensure_evidence(session, announcement, stock, download_enabled=download_evidence, extract_enabled=extract_evidence)
-        _candidate_version_relation(session, announcement, stock)
+            session.add(announcement)
+            session.flush()
+            _candidate_version_relation(session, announcement, stock)
+            new += 1
+            retry_download = retry_text = False
+        else:
+            # Retry transient failures only while a document is in the recent feed.
+            previous = session.get(EvidenceDocument, announcement.evidence_document_id) if announcement.evidence_document_id else None
+            if not previous:
+                continue
+            retry_download = download_evidence and previous.download_status == "failed"
+            retry_text = extract_evidence and previous.download_status == "downloaded" and previous.text_status == "failed"
+            if not (retry_download or retry_text):
+                continue
+            if previous.retry_count >= 3:
+                evidence_failed += int(retry_download)
+                text_failed += int(retry_text)
+                continue
+
+        evidence = ensure_evidence(
+            session, announcement, stock, download_enabled=download_evidence,
+            extract_enabled=extract_evidence, force_download=retry_download, extract_only=retry_text,
+        )
+        if is_new or (isinstance(analyzer, RuleBasedFullTextAnalyzer) and evidence.text_status == "extracted"):
+            document = None
+            if analyzer.requires_document_text:
+                if document_fetcher or not (download_evidence and extract_evidence):
+                    document = (document_fetcher or AnnouncementDocumentFetcher()).fetch(raw.url)
+                elif evidence.text_status == "extracted":
+                    with open(evidence.local_raw_text_path, encoding="utf-8") as file:
+                        text = " ".join(file.read(80_000).split())[:20_000]
+                    document = AnnouncementDocument(raw.url, text, evidence.content_type or "application/pdf")
+                else:
+                    document = AnnouncementDocument(raw.url, "", status="error", error="PDF text unavailable")
+            insight = analyzer.analyze(
+                raw.headline, announcement.ann_type,
+                body_text=document.text if document is not None else None, source_url=raw.url,
+            )
+            if insight is not None:
+                metrics = insight_metrics_with_document(insight, document)
+                metrics = enrich_qualitative_context(
+                    session, stock.code, metrics, ann_type=announcement.ann_type,
+                    price_sensitive=raw.price_sensitive,
+                )
+                announcement.ai_summary = insight.summary
+                announcement.ai_metrics = json.dumps(metrics)
         if evidence.download_status == "downloaded":
             evidence_downloaded += 1
         elif evidence.download_status == "failed":
@@ -174,7 +193,6 @@ def sync_announcements(
                 p3_failed += 1
         else:
             p3_skipped += 1
-        new += 1
     session.commit()
     if include_evidence_stats:
         return {"new": new, "evidence_downloaded": evidence_downloaded, "evidence_failed": evidence_failed, "text_extracted": text_extracted, "text_failed": text_failed, "p3_parsed": p3_parsed, "p3_review_needed": p3_review_needed, "p3_failed": p3_failed, "p3_skipped": p3_skipped, "parser_version": parser_version, "announcement_gap": announcement_gap}

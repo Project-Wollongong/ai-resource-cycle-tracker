@@ -54,6 +54,24 @@ function show(b: Board) {
 }
 
 describe("TodayBoard", () => {
+  it("separates a failed feed from no news and labels stale market data", () => {
+    const { container } = show(board({
+      items: [], quiet: ["AAA", "BBB"], universe: 2,
+      sync: {
+        expected_price_date: "2026-10-08", stale_prices: ["AAA", "BBB"],
+        latest_announcement: "2026-10-07", checked_at: "2026-10-08T10:00:00Z",
+        status: "partial", rate_limited: true, announcement_failures: ["BBB"],
+        unchecked: [], no_new: 1, added: 0, document_failures: 0, gaps: [],
+      },
+    }));
+    expect(container.textContent).toContain("最新行情：2026-10-01");
+    expect(container.textContent).toContain("最新公告：2026-10-07");
+    expect(container.textContent).toContain("行情源限流");
+    expect(container.textContent).toContain("公告检查失败：BBB");
+    expect(container.textContent).toContain("1 支无新增");
+    expect(container.textContent).not.toContain("今日无实质变化");
+  });
+
   it("leads with how many stocks need looking at", () => {
     show(board());
 

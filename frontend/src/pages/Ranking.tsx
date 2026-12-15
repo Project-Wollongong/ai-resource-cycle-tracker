@@ -134,6 +134,7 @@ export default function Ranking() {
       render: (_, s) => (
         <Link to={`/stocks/${s.code}`}>
           <b>{s.code}</b>
+          {s.listing_status === "Suspended" && <Tag>停牌</Tag>}
         </Link>
       ),
     },
@@ -150,14 +151,21 @@ export default function Ranking() {
       title: "收盘",
       key: "close",
       width: 90,
-      render: (_, s) => (s.last_close != null ? s.last_close.toFixed(3) : "-"),
+      render: (_, s) => (
+        <>
+          {s.last_close != null ? s.last_close.toFixed(3) : "-"}
+          {(s.listing_status === "Suspended" || board?.sync?.stale_prices.includes(s.code)) && (
+            <div className="micro">{s.last_bar_date ?? "暂无行情"}</div>
+          )}
+        </>
+      ),
     },
     {
       title: "涨跌",
       key: "chg",
       width: 90,
       sorter: (a, b) => (a.day_change_pct ?? -999) - (b.day_change_pct ?? -999),
-      render: (_, s) => <Pct value={s.day_change_pct} />,
+      render: (_, s) => <Pct value={s.listing_status === "Suspended" ? null : s.day_change_pct} />,
     },
     {
       title: "Cycle Score",
@@ -166,7 +174,7 @@ export default function Ranking() {
       sorter: (a, b) => (a.latest_score?.cycle_score ?? -1) - (b.latest_score?.cycle_score ?? -1),
       defaultSortOrder: "descend",
       render: (_, s) =>
-        s.latest_score ? (
+        s.listing_status === "Suspended" ? "暂停评分" : s.latest_score ? (
           <Space>
             <b style={{ width: 38, display: "inline-block" }}>{s.latest_score.cycle_score.toFixed(1)}</b>
             <Progress
@@ -181,21 +189,21 @@ export default function Ranking() {
           <NoData title="未评分" reason="当日没有产生评分快照，并非评分为零。" inline />
         ),
     },
-    { title: "子分", key: "subs", width: 190, render: (_, s) => <SubScores s={s} /> },
+    { title: "子分", key: "subs", width: 190, render: (_, s) => s.listing_status !== "Suspended" && <SubScores s={s} /> },
     {
       title: "标签",
       key: "label",
       width: 130,
       filters: ["High Priority", "Watch Closely", "Monitor", "Ignore"].map((l) => ({ text: l, value: l })),
       onFilter: (v, s) => s.latest_score?.label === v,
-      render: (_, s) => <LabelTag label={s.latest_score?.label} />,
+      render: (_, s) => s.listing_status !== "Suspended" && <LabelTag label={s.latest_score?.label} />,
     },
     {
-      title: "当日信号",
+      title: "快照信号",
       key: "signals",
       width: 130,
       render: (_, s) =>
-        s.today_signals.length ? (
+        s.listing_status !== "Suspended" && s.today_signals.length ? (
           <Tooltip title={s.today_signals.join(", ")}>
             <Badge count={s.today_signals.length} color="var(--azurite)" />
           </Tooltip>

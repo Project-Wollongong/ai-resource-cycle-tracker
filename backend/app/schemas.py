@@ -855,7 +855,26 @@ class TodayItem(BaseModel):
     reasons: list[TodayReason]
 
 
+class DailySyncStatus(BaseModel):
+    suspended: list[str]
+    price_providers: list[str]
+    instrument_failures: list[str]
+    expected_price_date: date
+    stale_prices: list[str]
+    latest_announcement: date | None
+    checked_at: datetime | None
+    status: str
+    rate_limited: bool
+    announcement_failures: list[str]
+    unchecked: list[str]
+    no_new: int
+    added: int
+    document_failures: int
+    gaps: list[str]
+
+
 class TodayBoard(BaseModel):
+    sync: DailySyncStatus
     as_of: date | None
     scored: int
     universe: int
