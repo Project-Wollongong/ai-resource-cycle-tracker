@@ -45,6 +45,10 @@ class LlmBlocked(RuntimeError):
 class LlmFailed(RuntimeError):
     """The call was sent but produced no usable, schema-valid answer."""
 
+    def __init__(self, message: str, call_id: int | None = None):
+        super().__init__(message)
+        self.call_id = call_id
+
 
 @dataclass
 class LlmResult:
@@ -206,14 +210,14 @@ def call_structured(
         if problems:
             row = record("invalid_output", attempts=attempts, input_tokens=input_tokens,
                          output_tokens=output_tokens, cost_usd=cost, error="; ".join(problems)[:2000])
-            raise LlmFailed(f"call {row.id}: output failed schema: {problems[:3]}")
+            raise LlmFailed(f"call {row.id}: output failed schema: {problems[:3]}", row.id)
         row = record("ok", attempts=attempts, input_tokens=input_tokens, output_tokens=output_tokens,
                      cost_usd=cost, response_json=json.dumps(data, ensure_ascii=False))
         return LlmResult(data=data, call_id=row.id, model=model, cost_usd=cost)
 
     row = record("error", attempts=attempts, input_tokens=input_tokens, output_tokens=output_tokens,
                  cost_usd=_price(cfg, input_tokens, output_tokens), error=last_error)
-    raise LlmFailed(f"call {row.id}: {last_error}")
+    raise LlmFailed(f"call {row.id}: {last_error}", row.id)
 
 
 # ---------------------------------------------------------------------------
