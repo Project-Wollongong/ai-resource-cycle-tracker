@@ -182,7 +182,8 @@ def compare_stock(session: Session, stock_id: int) -> dict:
 
 
 def run_shadow(session: Session) -> dict:
-    stocks = session.query(Stock.id, Stock.code).filter_by(active=True).order_by(Stock.code).all()
+    stocks = (session.query(Stock.id, Stock.code).filter_by(active=True)
+              .filter(Stock.listing_status.notin_(["Suspended", "Delisted"])).order_by(Stock.code).all())
     run = PipelineRun(trigger="cli", pipeline_type="p56_shadow", provider="stored_data",
                       status="running", started_at=datetime.utcnow(), total_items=len(stocks))
     session.add(run)

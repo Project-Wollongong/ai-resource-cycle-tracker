@@ -13,7 +13,8 @@ from .scoring_service import score_and_signal_stock
 
 
 def run_active_watchlist(session: Session) -> dict:
-    stocks = session.query(Stock.id, Stock.code).filter_by(active=True).order_by(Stock.code).all()
+    stocks = (session.query(Stock.id, Stock.code).filter_by(active=True)
+              .filter(Stock.listing_status.notin_(["Suspended", "Delisted"])).order_by(Stock.code).all())
     config = {
         key: get_config(session, key)
         for key in ("signal_thresholds", "weights", "label_thresholds", "commodity_instruments")
