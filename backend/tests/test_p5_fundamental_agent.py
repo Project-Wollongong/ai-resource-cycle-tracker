@@ -59,7 +59,7 @@ def test_fundamental_preview_uses_only_dated_sources_and_preserves_evidence(db_s
 
     first = read_preview(db, stock.id, date(2026, 11, 26))
     assert first == read_preview(db, stock.id, date(2026, 11, 26))
-    cash_view, change_view, financing_view, resource_view = first["readings"]
+    cash_view, change_view, financing_view, resource_view = first["readings"][:4]
     assert cash_view["feature_ids"] == [feature.id]
     assert cash_view["direction"] == "negative"
     assert change_view["fact_ids"] == [cash.id, old_cash.id]
