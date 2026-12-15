@@ -97,6 +97,7 @@ npm run dev
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | 配置后推送日报；不配置仍会生成日报并入库 |
 | `EMAIL_SMTP_HOST` / `EMAIL_FROM` / `EMAIL_TO` | 配置后通过 SMTP 邮件推送日报 |
 | `EMAIL_SMTP_PORT` / `EMAIL_SMTP_USERNAME` / `EMAIL_SMTP_PASSWORD` / `EMAIL_USE_TLS` | SMTP 端口、登录凭据和 TLS |
+| `ENABLE_FAILURE_ALERTS` / `ALERT_REPEAT_HOURS` | 定时或命令行跑的每日流程崩溃、出错、行情没取到，或 ASX 公告接口拒绝请求（多半是 token 换了）时，发一条 Telegram 告警；同一类告警 6 小时内只发一次。需要配好 Telegram |
 | `ENABLE_SCHEDULER` | `true` 开启每日自动 pipeline；开发时建议关闭，避免 reload 双跑 |
 | `SCHEDULE_HOUR` / `SCHEDULE_MINUTE` | 默认 18:30 Australia/Sydney |
 | `PRICE_SOURCES` | 默认仅 `yfinance`。可按顺序指定 `yfinance,csv,eodhd`，只启用有权限的来源 |
