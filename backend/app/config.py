@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-3-5-haiku-latest"
     anthropic_max_tokens: int = 400
 
+    # P06 Trader Agent (OpenAI). Same cost-safe stance as above: nothing is
+    # sent unless the key is set, LLM_ALLOW_PAID_CALLS=true, and the "llm"
+    # app_config block is enabled with a model and its prices filled in.
+    openai_api_key: str = ""
+    llm_allow_paid_calls: bool = False
+
     # Required for /api/admin/* and /api/config*. Clients may send it as
     # Authorization: Bearer or X-Admin-Token.
     admin_api_token: str = ""
