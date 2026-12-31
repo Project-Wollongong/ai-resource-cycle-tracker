@@ -16,6 +16,16 @@ class Settings(BaseSettings):
 
     db_path: str = str(BASE_DIR / "data" / "tracker.db")
     evidence_root: str = str(BASE_DIR / "data" / "evidence")
+
+    # Daily backup of the database and evidence PDFs. BACKUP_DIR should be on
+    # a different disk or volume from data/ in production; BACKUP_REMOTE is an
+    # optional rclone target (e.g. "r2:tracker-backup") for an off-site copy.
+    enable_backup: bool = False
+    backup_dir: str = str(BASE_DIR / "backups")
+    backup_remote: str = ""
+    backup_keep_days: int = 14
+    backup_hour: int = 21
+    backup_minute: int = 0
     timezone: str = "Australia/Sydney"
 
     # data sources — the markitdigital gateway is what asx.com.au itself uses;

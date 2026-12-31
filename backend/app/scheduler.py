@@ -38,6 +38,14 @@ def start_scheduler() -> BackgroundScheduler:
         max_instances=1,
         misfire_grace_time=3600,
     )
+    if settings.enable_backup:
+        scheduler.add_job(
+            _run_scheduled_backup,
+            CronTrigger(hour=settings.backup_hour, minute=settings.backup_minute, timezone=tz),
+            id="daily_backup",
+            max_instances=1,
+            misfire_grace_time=3600,
+        )
     scheduler.start()
     logger.info(
         "scheduler started: mon-fri %02d:%02d %s",
@@ -46,3 +54,12 @@ def start_scheduler() -> BackgroundScheduler:
         settings.timezone,
     )
     return scheduler
+
+
+def _run_scheduled_backup() -> None:
+    from .services.backup import run_backup
+
+    try:
+        run_backup()
+    except Exception:  # noqa: BLE001 — a failed backup must not stop the scheduler
+        logger.exception("scheduled backup failed")
