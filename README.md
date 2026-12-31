@@ -94,6 +94,7 @@ npm run dev
 
 | 变量 | 说明 |
 |---|---|
+| `CORS_ORIGINS` | 允许调用后端的前端地址，逗号分隔；部署后加上前端的正式网址，不接受 `*` |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | 配置后推送日报；不配置仍会生成日报并入库 |
 | `EMAIL_SMTP_HOST` / `EMAIL_FROM` / `EMAIL_TO` | 配置后通过 SMTP 邮件推送日报 |
 | `EMAIL_SMTP_PORT` / `EMAIL_SMTP_USERNAME` / `EMAIL_SMTP_PASSWORD` / `EMAIL_USE_TLS` | SMTP 端口、登录凭据和 TLS |

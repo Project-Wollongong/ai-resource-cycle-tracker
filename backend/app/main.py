@@ -20,7 +20,7 @@ from .api.routes import (
     trade_reviews,
     today,
 )
-from .config import settings
+from .config import cors_origin_list, settings
 from .database import SessionLocal, init_db
 from .services.config_service import ensure_defaults
 from .services.startup_refresh import start_startup_refresh
@@ -46,7 +46,7 @@ app = FastAPI(title="AI Resource Cycle Tracker", version="0.1.0", lifespan=lifes
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=cors_origin_list(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
