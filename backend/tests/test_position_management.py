@@ -228,3 +228,47 @@ def test_p8_decision_does_not_auto_create_position(db_session):
     make_decision(db_session, stock.id, decision="act", action="buy")
 
     assert db_session.query(Position).filter_by(stock_id=stock.id).count() == 0
+
+
+@pytest.mark.parametrize("blockers", [["legacy_risk_score_below_30"], ["legacy_risk_score_below_30", "legacy_risk:placement"]])
+def test_legacy_risk_alone_is_advisory_review_not_exit(db_session, blockers):
+    stock = make_stock_with_price(db_session)
+    decision = make_decision(db_session, stock.id)
+    position = open_position_from_execution(
+        db_session,
+        stock,
+        entry_price=0.10,
+        quantity=50_000,
+        opened_at=datetime(2026, 9, 10, 10, 0),
+        trade_decision=decision,
+    )
+    fusion = make_fusion(db_session, stock.id, blockers=blockers)
+    attention = make_attention(db_session, stock.id, fusion.id)
+
+    update_position_from_current_state(db_session, position, stock, fusion=fusion, attention=attention)
+
+    assert position.thesis_status == "weakened"
+    assert position.risk_status == "elevated"
+    assert position.suggested_action == "review"
+    event = db_session.query(PositionEvent).order_by(PositionEvent.id.desc()).first()
+    assert event.event_type == "thesis_review"
+    assert "仅供参考" in event.reason
+
+
+def test_legacy_risk_with_a_real_blocker_still_suggests_exit(db_session):
+    stock = make_stock_with_price(db_session)
+    decision = make_decision(db_session, stock.id)
+    position = open_position_from_execution(
+        db_session,
+        stock,
+        entry_price=0.10,
+        quantity=50_000,
+        opened_at=datetime(2026, 9, 10, 10, 0),
+        trade_decision=decision,
+    )
+    fusion = make_fusion(db_session, stock.id, blockers=["legacy_risk_score_below_30", "suspended"])
+    attention = make_attention(db_session, stock.id, fusion.id)
+
+    update_position_from_current_state(db_session, position, stock, fusion=fusion, attention=attention)
+
+    assert position.suggested_action == "exit"
