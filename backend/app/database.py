@@ -35,6 +35,8 @@ def init_db() -> None:
     Base.metadata.create_all(engine)
     _rebuild_expandable_review_tables_if_needed()
     _apply_lightweight_migrations()
+    with engine.begin() as conn:
+        migrate_point_in_time(conn)
 
 
 def _rebuild_expandable_review_tables_if_needed() -> None:
@@ -513,3 +515,32 @@ def migrate_stock_identity(conn) -> None:
                     exchange=stock["exchange"] if kind == "ticker" else None,
                     is_current=True, source="legacy_baseline",
                 ))
+
+
+POINT_IN_TIME_TABLES = (
+    "announcements",
+    "price_bars",
+    "commodity_bars",
+    "p3_facts",
+    "p3_events",
+    "p4_features",
+)
+
+
+def migrate_point_in_time(conn) -> dict[str, int]:
+    """Add available_at / available_at_basis and backfill them. Additive and repeatable."""
+
+    for table in POINT_IN_TIME_TABLES:
+        columns = {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
+        if not columns:
+            continue
+        if "available_at" not in columns:
+            conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN available_at DATETIME")
+        if "available_at_basis" not in columns:
+            conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN available_at_basis VARCHAR(30)")
+        conn.exec_driver_sql(
+            f"CREATE INDEX IF NOT EXISTS ix_{table}_available_at ON {table}(available_at)"
+        )
+    from .services.point_in_time import backfill_available_at
+
+    return backfill_available_at(conn)

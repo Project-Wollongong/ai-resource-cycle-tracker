@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..analysis.indicators import DailyBar, compute_indicators
 from ..models import Announcement, CommodityBar, PriceBar, Signal, Stock
-from .config_service import get_all_config
+from .point_in_time import EXACT_BASES, as_of_cutoff_utc, config_as_of, visible_as_of
 
 ANNOUNCEMENT_HISTORY_DAYS = 365
 
@@ -30,21 +30,22 @@ def build_historical_analysis_input(
 ) -> dict[str, Any]:
     """Return the data package visible at a historical date.
 
-    Current storage does not have a universal available_at column, so this first
-    version uses date/ann_date approximations and marks the boundary as
-    approximate unless data is missing.
+    Visibility is decided by each row's ``available_at`` against the end of
+    ``as_of_date`` in Sydney, and the config is the one in force at that moment
+    (see ``point_in_time``). ``boundary_status`` is ``strict`` when every input
+    has an exact availability time, ``approximate`` when some were estimated
+    conservatively (never earlier than reality), and ``incomplete`` when there
+    is no price data.
     """
 
     if mode not in {"strict", "approximate"}:
         raise ValueError(f"invalid historical input mode: {mode}")
 
-    as_of_cutoff = datetime.combine(as_of_date, time.max)
-    warnings = [
-        "Using date/ann_date as available_at approximations; universal available_at is not implemented.",
-        "Using current app_config because point-in-time config reconstruction is not implemented.",
-    ]
+    as_of_cutoff = as_of_cutoff_utc(as_of_date)
+    warnings: list[str] = []
+    approximate = False
 
-    market_data_as_of = _resolve_market_data_as_of(session, stock, as_of_date)
+    market_data_as_of = _resolve_market_data_as_of(session, stock, as_of_cutoff)
     if market_data_as_of is None:
         boundary_status = "incomplete"
         warnings.append("No price bars exist on or before as_of_date.")
@@ -55,7 +56,7 @@ def build_historical_analysis_input(
             warnings.append(
                 f"as_of_date is not a stock trading day; market data rolled back to {market_data_as_of.isoformat()}."
             )
-        price_bars = _load_price_bars(session, stock, market_data_as_of)
+        price_bars = _load_price_bars(session, stock, as_of_cutoff)
         indicators = compute_indicators(
             [
                 DailyBar(
@@ -69,12 +70,18 @@ def build_historical_analysis_input(
                 for row in price_bars
             ]
         )
-        boundary_status = "approximate"
+        boundary_status = "strict"
 
-    config = get_all_config(session)
+    config_state = config_as_of(session, as_of_cutoff)
+    config = config_state["config"]
+    if not config_state["exact"]:
+        approximate = True
+        warnings.append(
+            "Some config keys have no change history before as_of_date; their current values were used."
+        )
     instrument = (config.get("commodity_instruments") or {}).get(stock.commodity)
     commodity_bars = (
-        _load_commodity_bars(session, instrument, market_data_as_of)
+        _load_commodity_bars(session, instrument, as_of_cutoff)
         if instrument and market_data_as_of is not None
         else []
     )
@@ -82,10 +89,19 @@ def build_historical_analysis_input(
         warnings.append(f"No commodity instrument configured for {stock.commodity}.")
 
     announcements = _load_announcements(session, stock, as_of_date, as_of_cutoff)
+    estimated = [item for item in announcements if item["available_at_basis"] not in EXACT_BASES]
+    if estimated:
+        approximate = True
+        warnings.append(
+            f"{len(estimated)} announcement(s) have no release time; treated as available at the end of their Sydney date."
+        )
     if any(item.get("ai_summary") or item.get("ai_metrics") for item in announcements):
+        approximate = True
         warnings.append(
             "Stored AI announcement metrics do not have separate generated_at/model_version metadata."
         )
+    if boundary_status == "strict" and approximate:
+        boundary_status = "approximate"
 
     signals = (
         _load_live_signals(session, stock, market_data_as_of)
@@ -108,6 +124,8 @@ def build_historical_analysis_input(
             "market_data_as_of": market_data_as_of,
             "mode": mode,
             "boundary_status": boundary_status,
+            "config_fingerprint": config_state["fingerprint"],
+            "config_provenance": config_state["provenance"],
             "warnings": warnings,
         },
         "price_bars": price_bars,
@@ -126,21 +144,14 @@ def build_historical_analysis_input(
     return payload
 
 
-def _resolve_market_data_as_of(session: Session, stock: Stock, as_of_date: date) -> date | None:
-    return (
-        session.query(func.max(PriceBar.date))
-        .filter(PriceBar.stock_id == stock.id, PriceBar.date <= as_of_date)
-        .scalar()
-    )
+def _resolve_market_data_as_of(session: Session, stock: Stock, cutoff: datetime) -> date | None:
+    query = session.query(func.max(PriceBar.date)).filter(PriceBar.stock_id == stock.id)
+    return visible_as_of(query, PriceBar, cutoff).scalar()
 
 
-def _load_price_bars(session: Session, stock: Stock, market_data_as_of: date) -> list[dict[str, Any]]:
-    rows = (
-        session.query(PriceBar)
-        .filter(PriceBar.stock_id == stock.id, PriceBar.date <= market_data_as_of)
-        .order_by(PriceBar.date.asc())
-        .all()
-    )
+def _load_price_bars(session: Session, stock: Stock, cutoff: datetime) -> list[dict[str, Any]]:
+    query = session.query(PriceBar).filter(PriceBar.stock_id == stock.id)
+    rows = visible_as_of(query, PriceBar, cutoff).order_by(PriceBar.date.asc()).all()
     return [
         {
             "date": row.date,
@@ -161,13 +172,12 @@ def _load_announcements(
     as_of_cutoff: datetime,
 ) -> list[dict[str, Any]]:
     since = datetime.combine(as_of_date - timedelta(days=ANNOUNCEMENT_HISTORY_DAYS), time.min)
+    query = session.query(Announcement).filter(
+        Announcement.stock_id == stock.id,
+        Announcement.ann_date >= since,
+    )
     rows = (
-        session.query(Announcement)
-        .filter(
-            Announcement.stock_id == stock.id,
-            Announcement.ann_date >= since,
-            Announcement.ann_date <= as_of_cutoff,
-        )
+        visible_as_of(query, Announcement, as_of_cutoff)
         .order_by(Announcement.ann_date.desc(), Announcement.id.desc())
         .all()
     )
@@ -177,6 +187,8 @@ def _load_announcements(
             "ann_id": row.ann_id,
             "headline": row.headline,
             "ann_date": row.ann_date,
+            "available_at": row.available_at,
+            "available_at_basis": row.available_at_basis,
             "url": row.url,
             "price_sensitive": row.price_sensitive,
             "ann_type": row.ann_type,
@@ -192,14 +204,12 @@ def _load_announcements(
 def _load_commodity_bars(
     session: Session,
     instrument: str,
-    market_data_as_of: date,
+    cutoff: datetime,
 ) -> list[dict[str, Any]]:
-    rows = (
-        session.query(CommodityBar)
-        .filter(CommodityBar.instrument == instrument, CommodityBar.date <= market_data_as_of)
-        .order_by(CommodityBar.date.asc())
-        .all()
-    )
+    # A US-listed proxy's day-D close lands after the ASX day-D close, so it is
+    # only visible from the next Sydney day.
+    query = session.query(CommodityBar).filter(CommodityBar.instrument == instrument)
+    rows = visible_as_of(query, CommodityBar, cutoff).order_by(CommodityBar.date.asc()).all()
     return [{"date": row.date, "close": row.close} for row in rows]
 
 
