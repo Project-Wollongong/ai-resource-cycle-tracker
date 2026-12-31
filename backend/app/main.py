@@ -3,6 +3,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .api.site_auth import SiteAuthMiddleware
+
 from .api.routes import (
     admin,
     announcements,
@@ -51,6 +53,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Added last so it runs first: every /api request must log in before
+# reaching a route. CORS preflight and /api/health pass through.
+app.add_middleware(SiteAuthMiddleware)
 
 for module in (
     health,
