@@ -13,14 +13,21 @@ logger = logging.getLogger(__name__)
 
 
 def _run_scheduled_pipeline() -> None:
+    from .services.alerts import alert_on_crash, alert_on_pipeline
     from .services.pipeline import run_daily_pipeline
 
     if not asx_open(datetime.now(market_tz()).date()):
         logger.info("daily refresh skipped: ASX closed")
         return
-    stats = run_daily_pipeline(trigger="scheduled")
+    try:
+        stats = run_daily_pipeline(trigger="scheduled")
+    except Exception as exc:  # noqa: BLE001 — report, then let the scheduler carry on
+        logger.exception("scheduled pipeline raised")
+        alert_on_crash(exc, "scheduled")
+        return
     if stats.get("errors") or stats.get("blocked_sources") or stats.get("skipped"):
         logger.warning("daily update incomplete; check the data runs page")
+    alert_on_pipeline(stats, "scheduled")
 
 
 def start_scheduler() -> BackgroundScheduler:

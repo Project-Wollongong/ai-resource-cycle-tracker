@@ -13,6 +13,7 @@ import logging  # noqa: E402
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 from app.database import init_db  # noqa: E402
+from app.services.alerts import alert_on_crash, alert_on_pipeline  # noqa: E402
 from app.services.pipeline import run_daily_pipeline  # noqa: E402
 
 
@@ -22,7 +23,12 @@ def main() -> None:
     args = parser.parse_args()
 
     init_db()
-    stats = run_daily_pipeline(trigger=args.trigger)
+    try:
+        stats = run_daily_pipeline(trigger=args.trigger)
+    except Exception as exc:
+        alert_on_crash(exc, args.trigger)
+        raise
+    alert_on_pipeline(stats, args.trigger)
     print(json.dumps({k: v for k, v in stats.items() if k != "per_stock"}, indent=2, ensure_ascii=False))
     top_signals = {k: v for k, v in stats.get("per_stock", {}).items() if v.get("signals")}
     if top_signals:
