@@ -13,6 +13,11 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ..models import AnalyticalSignal, Announcement, FusionRecord, ScoreSnapshot, Signal, Stock
+from .p5_signal_contract import (
+    confidence_label as contract_confidence_label,
+    magnitude_label as contract_magnitude_label,
+    stamp,
+)
 from .attention_state import update_attention_state_from_fusion
 from .p6_narrative import build_fusion_narrative
 from .trade_decision import write_trade_decision_from_state
@@ -57,6 +62,7 @@ def write_p5_p6_compat_records(
                 feature_ids=[],
                 key_drivers=_resource_drivers(resource),
                 key_risks=[],
+                signal_type="fundamental.resource_score_projection",
                 metadata={
                     "score": snapshot.resource_score,
                     "component": resource,
@@ -145,6 +151,7 @@ def _upsert_analytical_signal(
     key_drivers: list[str],
     key_risks: list[str],
     metadata: dict[str, Any],
+    signal_type: str,
 ) -> AnalyticalSignal:
     row = (
         session.query(AnalyticalSignal)
@@ -176,6 +183,13 @@ def _upsert_analytical_signal(
     row.key_drivers_json = json.dumps(key_drivers)
     row.key_risks_json = json.dumps(key_risks)
     row.metadata_json = json.dumps(metadata, default=str)
+    stamp(
+        row,
+        signal_type=signal_type,
+        agent_version=P5_LOGIC_VERSION,
+        magnitude_label=metadata.get("magnitude_label") or contract_magnitude_label(magnitude),
+        confidence_label=contract_confidence_label(confidence),
+    )
     session.flush()
     return row
 

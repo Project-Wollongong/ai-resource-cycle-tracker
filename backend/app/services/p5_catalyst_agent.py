@@ -28,6 +28,7 @@ from ..analysis.catalyst_lenses import (
 )
 from ..analysis.lens_reading import INSUFFICIENT_DATA
 from ..models import AnalyticalSignal, ForwardCatalystMap, P3Event, P3ParseRun
+from .p5_signal_contract import stamp
 
 LOGIC_VERSION = "catalyst_seven_lens_v1"
 ENGINE = "catalyst"
@@ -160,6 +161,13 @@ def _upsert(
         },
         ensure_ascii=False,
         default=str,
+    )
+    stamp(
+        row,
+        signal_type=f"catalyst.{reading.lens}",
+        agent_version=LOGIC_VERSION,
+        magnitude_label=reading.magnitude,
+        confidence_label=reading.confidence,
     )
     session.flush()
     return row

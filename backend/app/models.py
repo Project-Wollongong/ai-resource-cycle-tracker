@@ -1020,6 +1020,19 @@ class AnalyticalSignal(Base):
     # Analytical Narrative. There was nowhere to put the second one.
     narrative: Mapped[str | None] = mapped_column(Text, nullable=True)
     metadata_json: Mapped[str] = mapped_column(Text, default="{}")
+    # P05 v1.0 unified output contract. All nullable so rows written before
+    # the contract existed stay valid; p5_signal_contract.stamp fills them.
+    signal_type: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    affected_entity_type: Mapped[str | None] = mapped_column(String(20), nullable=True)  # stock/project/asset_unit
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)
+    asset_unit_id: Mapped[int | None] = mapped_column(ForeignKey("asset_units.id"), nullable=True, index=True)
+    fact_ids_json: Mapped[str] = mapped_column(Text, default="[]")
+    magnitude_label: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    confidence_label: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    agent_version: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    instructions_version: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    skills_version: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    output_contract_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
