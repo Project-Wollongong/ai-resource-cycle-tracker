@@ -1,0 +1,43 @@
+# Backend + nginx (HTTPS) + certbot on one server.
+# Run from this folder:  docker compose up -d --build
+# Before the first start, follow deploy/README.md (domain, .env, first certificate).
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    env_file: ../backend/.env
+    environment:
+      BACKUP_DIR: /app/backups
+    volumes:
+      - ../data:/app/data
+      - ../backups:/app/backups
+      # rclone config for BACKUP_REMOTE (optional; create it with `rclone config`)
+      - ${RCLONE_CONFIG_DIR:-./rclone}:/home/tracker/.config/rclone:ro
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in deploy/.env}
+    volumes:
+      - ./nginx/tracker.conf.template:/etc/nginx/templates/tracker.conf.template:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    restart: unless-stopped
+
+  certbot:
+    image: certbot/certbot:latest
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    # Try to renew twice a day; certbot only renews when under 30 days remain.
+    entrypoint: /bin/sh -c "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"
+    restart: unless-stopped

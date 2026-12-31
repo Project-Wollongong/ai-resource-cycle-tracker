@@ -1,0 +1,14 @@
+.git
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+backend/.venv*
+backend/.env
+frontend
+data
+backups
+docs
+deploy/certbot
+deploy/rclone
+deploy/.env
+*.log

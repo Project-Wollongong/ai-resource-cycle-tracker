@@ -21,6 +21,10 @@ data/*.xlsx
 ~$*
 *.tmp
 tmp/
+# deployment state (certificates, local env, rclone config)
+deploy/.env
+deploy/certbot/
+deploy/rclone/
 frontend/tsconfig.tsbuildinfo
 docs/changed github.md
 /P03_*_开发提示词.md
