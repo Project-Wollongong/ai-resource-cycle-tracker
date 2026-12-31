@@ -3,6 +3,8 @@ from fastapi.testclient import TestClient
 
 from app.api.deps import get_db
 from app.api.routes import stocks
+from app.api.security import require_admin_access
+from app.config import settings
 from app.models import Stock
 from app.services import stock_identity as identity
 
@@ -16,6 +18,7 @@ def test_stock_identity_api_preserves_existing_stock_lookup(db_session):
     app = FastAPI()
     app.include_router(stocks.router, prefix="/api")
     app.dependency_overrides[get_db] = lambda: db_session
+    app.dependency_overrides[require_admin_access] = lambda: None
     client = TestClient(app)
 
     response = client.post(
@@ -51,6 +54,7 @@ def test_stock_identity_api_changes_current_identity_without_duplicate_stock(db_
     app = FastAPI()
     app.include_router(stocks.router, prefix="/api")
     app.dependency_overrides[get_db] = lambda: db_session
+    app.dependency_overrides[require_admin_access] = lambda: None
     client = TestClient(app)
     response = client.put(
         "/api/stocks/CVV",
@@ -60,3 +64,23 @@ def test_stock_identity_api_changes_current_identity_without_duplicate_stock(db_
     assert response.json()["code"] == "NEW"
     assert client.get("/api/stocks/CVV").status_code == 200
     assert client.post("/api/stocks", json={"code": "CVV", "name": "Another", "commodity": "GOLD"}).status_code == 409
+
+
+def test_delisting_requires_admin_and_preserves_stock(db_session, monkeypatch):
+    monkeypatch.setattr(settings, "admin_api_token", "test-token")
+    db_session.add(Stock(code="AAA", name="Example", commodity="gold"))
+    db_session.commit()
+    app = FastAPI()
+    app.include_router(stocks.router, prefix="/api")
+    app.dependency_overrides[get_db] = lambda: db_session
+    client = TestClient(app)
+    path = "/api/stocks/AAA"
+    assert client.put(path, json={"listing_status": "Delisted"}).status_code == 401
+    assert client.delete(path).status_code == 401
+    client.headers["X-Admin-Token"] = "test-token"
+    result = client.put(path, json={"listing_status": "Delisted"})
+    assert result.status_code == 200 and not result.json()["active"]
+    assert client.put(path, json={"active": True}).status_code == 422
+    assert client.post("/api/stocks", json={"code": "AAA", "name": "Another", "commodity": "gold"}).status_code == 409
+    assert client.get(path).json()["listing_status"] == "Delisted"
+    assert client.get("/api/stocks").json() == []

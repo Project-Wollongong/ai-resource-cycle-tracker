@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from ..config import market_tz, settings
 from ..database import SessionLocal
-from ..models import PriceBar
-from .pipeline import run_daily_pipeline
+from ..market_calendar import asx_open
+from ..models import PriceBar, Stock
 
 logger = logging.getLogger(__name__)
 
@@ -33,15 +33,21 @@ def expected_latest_price_date(now: datetime | None = None) -> date:
     local_now = now.astimezone(tz) if now and now.tzinfo else (now or datetime.now(tz))
     today = local_now.date()
     cutoff = time(settings.schedule_hour, settings.schedule_minute)
-    if today.weekday() < 5 and local_now.time() >= cutoff:
+    if asx_open(today) and local_now.time() >= cutoff:
         return today
     return _previous_weekday(today)
 
 
 def should_refresh_on_startup(session: Session, now: datetime | None = None) -> StartupRefreshDecision:
-    last_price_date: date | None = session.query(func.max(PriceBar.date)).scalar()
+    latest = (session.query(Stock.id, func.max(PriceBar.date).label("last_bar"))
+              .outerjoin(PriceBar, PriceBar.stock_id == Stock.id)
+              .filter(Stock.active.is_(True), Stock.listing_status.notin_(["Suspended", "Delisted"]))
+              .group_by(Stock.id).subquery())
+    total, covered, last_price_date = session.query(
+        func.count(), func.count(latest.c.last_bar), func.min(latest.c.last_bar)
+    ).select_from(latest).one()
     expected_date = expected_latest_price_date(now)
-    if last_price_date is None:
+    if total != covered or last_price_date is None:
         return StartupRefreshDecision(True, None, expected_date, "no_price_bars")
     if last_price_date < expected_date:
         return StartupRefreshDecision(True, last_price_date, expected_date, "stale_price_bars")
@@ -59,6 +65,8 @@ def start_startup_refresh() -> Thread | None:
 
 
 def _startup_refresh_task() -> None:
+    from .pipeline import run_daily_pipeline
+
     try:
         with SessionLocal() as session:
             decision = should_refresh_on_startup(session)
@@ -90,6 +98,6 @@ def _startup_refresh_task() -> None:
 
 def _previous_weekday(d: date) -> date:
     d = d - timedelta(days=1)
-    while d.weekday() >= 5:
+    while not asx_open(d):
         d = d - timedelta(days=1)
     return d

@@ -23,6 +23,7 @@ from ...schemas import (
 from ...services import stock_identity as identity
 from ...services.watchlist import build_stock_view
 from ..deps import get_db
+from ..security import require_admin_access
 from ..serializers import announcement_out, signal_out
 
 router = APIRouter(prefix="/stocks", tags=["stocks"])
@@ -44,6 +45,8 @@ def list_stocks(active: bool | None = True, q: str | None = None,
     query = db.query(Stock)
     if active is not None:
         query = query.filter_by(active=active)
+    if active:
+        query = query.filter(Stock.listing_status != "Delisted")
     if pilot_universe_member is not None:
         query = query.filter_by(pilot_universe_member=pilot_universe_member)
     stocks = query.order_by(Stock.code).all()
@@ -56,13 +59,15 @@ def list_stocks(active: bool | None = True, q: str | None = None,
     return views
 
 
-@router.post("", response_model=StockWithScore, status_code=201)
+@router.post("", response_model=StockWithScore, status_code=201, dependencies=[Depends(require_admin_access)])
 def create_stock(payload: StockCreate, db: Session = Depends(get_db)):
     try:
         code = identity.ticker(payload.code)
         identity.validate_interval(payload.identity_effective_from, None)
         existing = db.query(Stock).filter_by(code=code).one_or_none()
         if existing is not None:
+            if existing.listing_status == "Delisted":
+                raise identity.IdentityConflict("退市代码不可直接复用，请先核对原公司身份")
             if existing.active:
                 raise identity.IdentityConflict(f"stock {code} already exists")
             identity.change_current_identity(db, existing, name=payload.name,
@@ -82,6 +87,8 @@ def create_stock(payload: StockCreate, db: Session = Depends(get_db)):
             identity.ensure_current_identities(db, stock, source="api_create")
             for row in stock.identity_history:
                 row.valid_from = payload.identity_effective_from
+        if stock.listing_status == "Delisted":
+            stock.active = False
         db.commit()
         return build_stock_view(db, stock)
     except (ValueError, IntegrityError) as exc:
@@ -137,7 +144,7 @@ def stock_projects(code: str, db: Session = Depends(get_db)):
     ]
 
 
-@router.post("/{code}/identities", response_model=StockIdentityOut, status_code=201)
+@router.post("/{code}/identities", response_model=StockIdentityOut, status_code=201, dependencies=[Depends(require_admin_access)])
 def add_stock_identity(code: str, payload: StockIdentityInput, db: Session = Depends(get_db)):
     stock = _get_stock_or_404(db, code)
     try:
@@ -154,10 +161,14 @@ def get_stock(code: str, db: Session = Depends(get_db)):
     return build_stock_view(db, stock, include_components=True)
 
 
-@router.put("/{code}", response_model=StockWithScore)
+@router.put("/{code}", response_model=StockWithScore, dependencies=[Depends(require_admin_access)])
 def update_stock(code: str, payload: StockUpdate, db: Session = Depends(get_db)):
     stock = _get_stock_or_404(db, code)
     try:
+        if (payload.listing_status or stock.listing_status) == "Delisted" and payload.active:
+            raise ValueError("退市股票不能直接启用，请先核实上市状态")
+        if stock.listing_status == "Delisted" and payload.listing_status == "Unknown":
+            raise ValueError("请先核实上市状态")
         identity.change_current_identity(db, stock, code=payload.code, name=payload.name,
             exchange=payload.exchange, effective_from=payload.identity_effective_from)
         for field in ("commodity", "stage", "notes", "active", "trading_currency",
@@ -167,6 +178,8 @@ def update_stock(code: str, payload: StockUpdate, db: Session = Depends(get_db))
                 setattr(stock, field, value.upper() if field == "trading_currency" else value)
             elif field in {"sector", "business_type"} and field in payload.model_fields_set:
                 setattr(stock, field, None)
+        if stock.listing_status == "Delisted":
+            stock.active = False
         if payload.resource_score_override is not None:
             stock.resource_score_override = payload.resource_score_override
         if payload.risk_score_override is not None:
@@ -181,7 +194,7 @@ def update_stock(code: str, payload: StockUpdate, db: Session = Depends(get_db))
         _identity_error(db, exc)
 
 
-@router.delete("/{code}", response_model=Message)
+@router.delete("/{code}", response_model=Message, dependencies=[Depends(require_admin_access)])
 def deactivate_stock(code: str, db: Session = Depends(get_db)):
     stock = _get_stock_or_404(db, code)
     stock.active = False

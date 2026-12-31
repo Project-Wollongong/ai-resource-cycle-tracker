@@ -99,12 +99,49 @@ npm run dev
 | `EMAIL_SMTP_PORT` / `EMAIL_SMTP_USERNAME` / `EMAIL_SMTP_PASSWORD` / `EMAIL_USE_TLS` | SMTP 端口、登录凭据和 TLS |
 | `ENABLE_SCHEDULER` | `true` 开启每日自动 pipeline；开发时建议关闭，避免 reload 双跑 |
 | `SCHEDULE_HOUR` / `SCHEDULE_MINUTE` | 默认 18:30 Australia/Sydney |
+| `PRICE_SOURCES` | 默认仅 `yfinance`。可按顺序指定 `yfinance,csv,eodhd`，只启用有权限的来源 |
+| `PRICE_CSV_DIR` | 本地日线目录，默认项目根目录下的 `data/prices` |
+| `EODHD_API_TOKEN` | 仅在启用 EODHD 时需要，不要提交到 Git |
 | `ASX_ACCESS_TOKEN` | ASX 前端接口 token，失效时需要更新 |
 | `AI_ANALYZER` | `noop` / `rules_fulltext` / `claude`。默认 `rules_fulltext`：纯正则抽取钻孔数据并与本公司历史比出分位，不发生任何 API 调用 |
 | `AI_ANALYZER_ALLOW_PAID_CALLS` / `ANTHROPIC_API_KEY` | 只有选择 `claude` 且显式允许付费调用时才会调用 Anthropic |
 | `ADMIN_API_TOKEN` | 前端设置页执行 pipeline、replay、配置编辑等管理操作所需 token |
 
 权重、标签阈值、信号阈值、商品映射、回测基准存储在数据库 `app_config` 表，可在前端设置页修改，无需重启。
+
+## 日线与离线验收
+
+在项目根目录运行，结束日期选当前股票池都有行情的一天：
+
+```bash
+backend/.venv/bin/python scripts/verify_price_replay.py --end 2026-11-25 --days 10
+```
+
+只读打开原库，将已有复权日线导出为临时 CSV。逐日模拟 Yahoo 限流，在内存库恢复日线，
+比对开高低收、日期、成交量和重复写入。此命令不联网，也不验证外部数据准确性或定时任务的连续可用性。
+直接运行 `run_pipeline.py` 仍会联网抓取公告。
+
+### 备用来源
+
+- CSV 为 UTF-8，每个代码一份，如 `AGY.AX.csv`、`OZR.AX.csv`、`GC=F.csv`。
+  表头为 `date,open,high,low,close,adjusted_close,volume`，日期为交易所本地 `YYYY-MM-DD`。
+  开高低收若已复权，`adjusted_close` 与 `close` 相同。成交量使用已处理拆并股的数据。
+- [EODHD](https://eodhd.com/financial-apis/api-for-historical-data-and-volumes)适配澳股、澳股基准及 LIT、URA、REMX。
+  依据[复权定义](https://eodhd.com/help/methodology)，原始开高低乘以复权收盘价与原始收盘价之比。
+  黄金和铜连续期货仍需 Yahoo 或同口径 CSV，不能用现货代替。
+- 增量文件需含库中最后一天，复权收盘价差异不得超过 0.1%（浮点容差除外）。缺少重叠日、
+  代码变更衔接不明、缺少预期交易日或价格不一致时，先核对停牌和公司行动，不直接覆盖历史。
+- 日更记录中 `price_providers` 为写入来源，`provider_failures` 为各源异常，`paused_providers` 为本轮停用来源。
+
+### 股票池和调度
+
+在设置页配置管理员令牌后，进入“股票池管理 → 状态与代码”。停牌继续采集公告，暂停行情和日常评分；
+退市自动停用，不删除历史；只有同一公司更换代码时才填写新代码和生效日。不要因接口异常自动判定退市。
+
+定时任务默认关闭。准备好数据源后，单实例运行后端，配置 `ENABLE_SCHEDULER=true` 并重启。
+按 [ASX 现金市场日历](https://www.asx.com.au/markets/market-resources/trading-hours-calendar/cash-market-trading-hours/trading-calendar)
+处理 2026、2027 年休市，其他年份需维护日历。美国行情按纽约时间已结束的工作日估算，暂未覆盖美国节假日。
+上线前核对至少三个实际交易日的全量任务和各股票日期，不能以离线回放代替。
 
 ## Cycle Score
 

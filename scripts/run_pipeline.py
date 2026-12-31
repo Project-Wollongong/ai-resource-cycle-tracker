@@ -27,6 +27,8 @@ def main() -> None:
     top_signals = {k: v for k, v in stats.get("per_stock", {}).items() if v.get("signals")}
     if top_signals:
         print("stocks with new signals:", json.dumps(top_signals, indent=2, ensure_ascii=False))
+    if stats.get("errors") or stats.get("blocked_sources") or stats.get("skipped"):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

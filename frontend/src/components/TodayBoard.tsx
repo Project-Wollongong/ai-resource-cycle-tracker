@@ -118,27 +118,75 @@ function Item({ item }: { item: TodayItem }) {
   );
 }
 
+function SyncSummary({ board, incomplete }: { board: Board; incomplete: boolean }) {
+  const sync = board.sync;
+  if (!sync) return null;
+  const statuses: Record<string, string> = {
+    success: "已完成", partial: "部分完成", failed: "失败", running: "进行中", unknown: "暂无记录",
+  };
+  const checked = sync.checked_at && new Date(sync.checked_at).toLocaleString("zh-CN", {
+    timeZone: "Australia/Sydney", hour12: false,
+  });
+  const issues = [
+    sync.rate_limited && "Yahoo 行情源限流",
+    !!sync.instrument_failures?.length && `商品或基准未更新：${sync.instrument_failures.join("、")}`,
+    sync.stale_prices.length > 0 &&
+      `行情未到预计工作日 ${sync.expected_price_date}：${sync.stale_prices.join("、")}（休市或停牌也可能导致滞后）`,
+    sync.announcement_failures.length > 0 && `公告检查失败：${sync.announcement_failures.join("、")}`,
+    sync.unchecked.length > 0 && `公告未确认：${sync.unchecked.join("、")}`,
+    sync.document_failures > 0 && `文档处理失败 ${sync.document_failures} 份`,
+    sync.gaps.length > 0 && `公告可能缺失：${sync.gaps.join("、")}`,
+  ].filter(Boolean);
+  return (
+    <Alert
+      showIcon
+      type={incomplete || sync.rate_limited ? "warning" : "info"}
+      message={`最新行情：${board.as_of ?? "暂无"}　最新公告：${sync.latest_announcement ?? "暂无"}`}
+      description={
+        <>
+          <div>
+            最近全量任务：{statuses[sync.status] ?? "未知"}{checked && `（悉尼时间 ${checked}）`}
+            {sync.checked_at && ` · 新增公告 ${sync.added} 份 · ${sync.no_new} 支无新增`}
+          </div>
+          {issues.length > 0 && <div>{issues.join("；")}</div>}
+          {!!sync.price_providers?.length && <div>本轮行情来源：{sync.price_providers.join("、")}</div>}
+          {!!sync.suspended?.length && <div>停牌，仅跟踪公告：{sync.suspended.join("、")}</div>}
+        </>
+      }
+    />
+  );
+}
+
 export default function TodayBoard({ board }: { board: Board }) {
+  const sync = board.sync;
+  const incomplete = !!sync && (sync.status !== "success" || sync.stale_prices.length > 0 ||
+    sync.announcement_failures.length > 0 || sync.unchecked.length > 0 || sync.document_failures > 0 ||
+    sync.gaps.length > 0 || !!sync.instrument_failures?.length);
   if (!board.as_of) {
     return (
-      <Alert
-        type="info"
-        showIcon
-        message="还没有行情数据"
-        description="先运行一次 pipeline 采集价格与公告。"
-      />
+      <Space direction="vertical" size={14} style={{ width: "100%" }}>
+        <SyncSummary board={board} incomplete={incomplete} />
+        <Alert
+          type="info"
+          showIcon
+          message="还没有行情数据"
+            description="请检查最近一次行情采集结果。"
+        />
+      </Space>
     );
   }
 
   const count = board.items.length;
   return (
     <Space direction="vertical" size={14} style={{ width: "100%" }}>
+      <SyncSummary board={board} incomplete={incomplete} />
       <Space align="baseline" wrap style={{ width: "100%", justifyContent: "space-between" }}>
         <Typography.Title level={4} style={{ margin: 0, letterSpacing: "-0.02em" }}>
-          {count > 0 ? `今天值得看 ${count} 支` : "今天没有需要注意的变化"}
+          {incomplete ? `按已有数据，${count} 支值得看` :
+            count > 0 ? `今天值得看 ${count} 支` : "今天没有需要注意的变化"}
         </Typography.Title>
         <span className="micro">
-          {board.as_of} · 已评分 {board.scored}/{board.universe} · 值得看的新公告{" "}
+          {board.as_of} · 已评分 {board.scored}/{board.universe} · 该日重点公告{" "}
           {board.new_announcements}
         </span>
       </Space>
@@ -160,7 +208,7 @@ export default function TodayBoard({ board }: { board: Board }) {
             color: "var(--ink-faint)",
           }}
         >
-          <span>其余 {board.quiet.length} 支今日无实质变化</span>
+          <span>其余 {board.quiet.length} 支{incomplete ? "暂无提示，数据不完整" : "今日无实质变化"}</span>
           <span className="num" style={{ color: "var(--ink-soft)" }}>
             {board.quiet.join("  ")}
           </span>
