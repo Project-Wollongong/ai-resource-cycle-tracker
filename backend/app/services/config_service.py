@@ -48,6 +48,23 @@ DEFAULTS: dict[str, Any] = {
         "rare_earth": "REMX",
     },
     "benchmark_instrument": "OZR.AX",  # ASX resources ETF, backtest baseline
+    # P06 LLM calls. Off until a model and its per-million-token prices are
+    # entered; without prices the monthly budget cannot be enforced, so no
+    # call is made. Caps are deliberately small for the shadow period.
+    "llm": {
+        "enabled": False,
+        "provider": "openai",
+        "model": "",
+        "api_base": "https://api.openai.com/v1",
+        "input_usd_per_million_tokens": None,
+        "output_usd_per_million_tokens": None,
+        "monthly_budget_usd": 20.0,
+        "max_calls_per_day": 40,
+        "max_calls_per_stock_per_day": 1,
+        "max_output_tokens": 2000,
+        "timeout_seconds": 60,
+        "max_retries": 2,
+    },
 }
 
 DESCRIPTIONS = {
@@ -57,6 +74,7 @@ DESCRIPTIONS = {
     "signal_thresholds": "Signal trigger thresholds",
     "commodity_instruments": "commodity -> yfinance instrument mapping",
     "benchmark_instrument": "Benchmark instrument for backtest excess returns",
+    "llm": "P06 LLM provider, model, prices and call/budget caps",
 }
 
 
