@@ -1,4 +1,4 @@
-# Backend + nginx (HTTPS) + certbot on one server.
+# Backend + nginx (frontend pages, HTTPS) + certbot on one server.
 # Run from this folder:  docker compose up -d --build
 # Before the first start, follow deploy/README.md (domain, .env, first certificate).
 services:
@@ -19,16 +19,17 @@ services:
     restart: unless-stopped
 
   nginx:
-    image: nginx:1.27-alpine
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
     depends_on:
       - backend
     ports:
       - "80:80"
       - "443:443"
     environment:
-      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in deploy/.env}
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in deploy/.env}
     volumes:
-      - ./nginx/tracker.conf.template:/etc/nginx/templates/tracker.conf.template:ro
       - ./certbot/conf:/etc/letsencrypt:ro
       - ./certbot/www:/var/www/certbot:ro
     restart: unless-stopped
